@@ -95,23 +95,29 @@ export function playUnlock() {
 
   const now = ctx.currentTime;
 
-  // Latch snap
-  const snapOsc = ctx.createOscillator();
-  const snapGain = ctx.createGain();
-  snapOsc.type = 'triangle';
-  snapOsc.frequency.setValueAtTime(520, now);
-  snapOsc.frequency.exponentialRampToValueAtTime(980, now + 0.045);
-  snapGain.gain.setValueAtTime(0.12, now);
-  snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-  snapOsc.connect(snapGain);
-  snapGain.connect(ctx.destination);
-  snapOsc.start(now);
-  snapOsc.stop(now + 0.06);
+  // Two-beat mechanical release: latch click + spring-pop clack
+  [
+    { delay: 0, startFreq: 520, endFreq: 980, gainPeak: 0.12 },
+    { delay: 0.095, startFreq: 760, endFreq: 1240, gainPeak: 0.1 },
+  ].forEach(({ delay, startFreq, endFreq, gainPeak }) => {
+    const t = now + delay;
+    const snapOsc = ctx.createOscillator();
+    const snapGain = ctx.createGain();
+    snapOsc.type = 'triangle';
+    snapOsc.frequency.setValueAtTime(startFreq, t);
+    snapOsc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.045);
+    snapGain.gain.setValueAtTime(gainPeak, t);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+    snapOsc.connect(snapGain);
+    snapGain.connect(ctx.destination);
+    snapOsc.start(t);
+    snapOsc.stop(t + 0.06);
+  });
 
   // Ascending triad chime
   const notes = [523.25, 659.25, 783.99, 1046.5];
   notes.forEach((freq, i) => {
-    const start = now + 0.05 + i * 0.065;
+    const start = now + 0.135 + i * 0.065;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 

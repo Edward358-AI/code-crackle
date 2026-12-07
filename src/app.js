@@ -34,6 +34,11 @@ const state = {
 // DOM references
 const vaultMainEl = document.getElementById('vault-main');
 const padlockEl = document.getElementById('padlock');
+const padlockShackleEl = document.getElementById('padlock-shackle');
+const shackleOutlineEl = document.getElementById('shackle-outline');
+const shackleMetalEl = document.getElementById('shackle-metal');
+const shackleHighlightEl = document.getElementById('shackle-highlight');
+const shackleNotchEl = document.getElementById('shackle-notch');
 const dialsContainerEl = document.getElementById('padlock-dials');
 const cluesListEl = document.getElementById('clues-list');
 const attemptsLogEl = document.getElementById('attempts-log');
@@ -331,8 +336,31 @@ function renderStatus(statusOverride = null) {
   }
 }
 
+function updateShackleGeometry(size) {
+  padlockEl.dataset.digits = String(size);
+
+  if (size === 4) {
+    padlockShackleEl.setAttribute('viewBox', '0 0 162 110');
+    const mainPath = 'M27 108 L27 50 A54 38 0 0 1 135 50 L135 90';
+    shackleOutlineEl.setAttribute('d', mainPath);
+    shackleMetalEl.setAttribute('d', mainPath);
+    shackleHighlightEl.setAttribute('d', 'M29 96 L29 50 A52 36 0 0 1 88 14');
+    shackleNotchEl.setAttribute('x', '126.5');
+    shackleNotchEl.setAttribute('y', '79');
+  } else {
+    padlockShackleEl.setAttribute('viewBox', '0 0 130 106');
+    const mainPath = 'M27 104 L27 48 A38 36 0 0 1 103 48 L103 86';
+    shackleOutlineEl.setAttribute('d', mainPath);
+    shackleMetalEl.setAttribute('d', mainPath);
+    shackleHighlightEl.setAttribute('d', 'M29 92 L29 48 A36 34 0 0 1 72 14');
+    shackleNotchEl.setAttribute('x', '94.5');
+    shackleNotchEl.setAttribute('y', '75');
+  }
+}
+
 function renderControls() {
   vaultMainEl.classList.toggle('is-four-digit', state.size === 4);
+  updateShackleGeometry(state.size);
 
   size3Btn.classList.toggle('is-active', state.size === 3);
   size3Btn.setAttribute('aria-pressed', String(state.size === 3));

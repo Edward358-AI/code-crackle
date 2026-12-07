@@ -17,47 +17,64 @@
       <div class="vault-main" id="vault-main">
         <!-- Left column: Interactive Padlock -->
         <div class="padlock-panel">
-          <div class="padlock" id="padlock" data-state="locked">
+          <div class="padlock" id="padlock" data-state="locked" data-digits="3">
             <svg
               class="padlock-shackle"
-              viewBox="0 0 120 82"
-              width="120"
-              height="82"
+              id="padlock-shackle"
+              viewBox="0 0 130 106"
+              width="130"
+              height="106"
               aria-hidden="true"
             >
               <defs>
                 <linearGradient id="shackleMetal" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#8b97a8" />
-                  <stop offset="28%" stop-color="#dfe6ef" />
-                  <stop offset="55%" stop-color="#b5c0cf" />
-                  <stop offset="85%" stop-color="#7c8899" />
+                  <stop offset="0%" stop-color="#8793a4" />
+                  <stop offset="26%" stop-color="#e3eaf2" />
+                  <stop offset="54%" stop-color="#b4bfce" />
+                  <stop offset="84%" stop-color="#798597" />
                   <stop offset="100%" stop-color="#9ca8b8" />
                 </linearGradient>
               </defs>
               <path
-                d="M26 80 L26 42 A34 34 0 0 1 94 42 L94 80"
+                id="shackle-outline"
+                d="M27 104 L27 48 A38 36 0 0 1 103 48 L103 86"
                 fill="none"
-                stroke="#586374"
+                stroke="#4e5868"
                 stroke-width="17"
-                stroke-linecap="round"
+                stroke-linecap="butt"
               />
               <path
-                d="M26 80 L26 42 A34 34 0 0 1 94 42 L94 80"
+                id="shackle-metal"
+                d="M27 104 L27 48 A38 36 0 0 1 103 48 L103 86"
                 fill="none"
                 stroke="url(#shackleMetal)"
                 stroke-width="13"
-                stroke-linecap="round"
+                stroke-linecap="butt"
               />
               <path
-                d="M28 74 L28 42 A32 32 0 0 1 68 11"
+                id="shackle-highlight"
+                d="M29 92 L29 48 A36 34 0 0 1 72 14"
                 fill="none"
-                stroke="rgba(255,255,255,0.45)"
+                stroke="rgba(255,255,255,0.48)"
                 stroke-width="2.5"
                 stroke-linecap="round"
+              />
+              <rect
+                id="shackle-notch"
+                x="94.5"
+                y="75"
+                width="4.5"
+                height="6.5"
+                rx="1.5"
+                fill="#434d5c"
               />
             </svg>
 
             <div class="padlock-body" id="padlock-body">
+              <div class="padlock-collars" aria-hidden="true">
+                <span class="shackle-collar"></span>
+                <span class="shackle-collar"></span>
+              </div>
               <div class="padlock-led" id="padlock-led" aria-hidden="true"></div>
               <div class="padlock-dials" id="padlock-dials" data-digits="3"></div>
             </div>
