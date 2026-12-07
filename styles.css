@@ -87,6 +87,7 @@ body {
   padding: 0;
   max-width: 100%;
   overflow-x: clip;
+  touch-action: manipulation;
   background-color: var(--bg-page);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -94,6 +95,14 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.18s var(--ease-out), color 0.18s var(--ease-out);
+}
+
+button,
+a,
+label,
+.vault-card,
+.side-panel {
+  touch-action: manipulation;
 }
 
 body.is-modal-open {
@@ -565,6 +574,8 @@ body.is-modal-open {
   justify-content: center;
   padding: 0;
   border-radius: 4px;
+  user-select: none;
+  -webkit-user-select: none;
   transition: color 0.14s var(--ease-out), background-color 0.14s var(--ease-out), transform 0.1s var(--ease-out);
 }
 
@@ -741,6 +752,8 @@ body.is-modal-open {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   transition: background-color 0.14s var(--ease-out), color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), border-color 0.14s var(--ease-out), transform 0.1s var(--ease-out);
 }
 
@@ -811,6 +824,8 @@ body.is-modal-open {
   padding: 0 8px;
   border-radius: 6px;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   transition: background-color 0.14s var(--ease-out), color 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
 }
 
@@ -841,11 +856,46 @@ body.is-modal-open {
   font-variant-numeric: tabular-nums;
 }
 
+.clues-meta-row {
+  width: 100%;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .clues-hint-note {
-  margin: 12px 0 0;
+  margin: 0;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-muted);
+}
+
+.clues-reset-btn {
+  flex-shrink: 0;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease-out), color 0.14s var(--ease-out), opacity 0.14s var(--ease-out);
+}
+
+.clues-reset-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-raised);
+}
+
+.clues-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .attempts-log {
@@ -1367,11 +1417,17 @@ body.is-modal-open {
   padding: 0 10px;
   border-radius: 6px;
   cursor: pointer;
+  transition: background-color 0.14s var(--ease-out), color 0.14s var(--ease-out), opacity 0.14s var(--ease-out);
 }
 
-.scratchpad-clear-btn:hover {
+.scratchpad-clear-btn:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-raised);
+}
+
+.scratchpad-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .scratchpad-grid-wrap {
@@ -1429,6 +1485,8 @@ body.is-modal-open {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
   transition: background-color 0.14s var(--ease-out), color 0.14s var(--ease-out), opacity 0.14s var(--ease-out), border-color 0.14s var(--ease-out);
 }
 
@@ -1983,6 +2041,16 @@ button:focus-visible {
     height: 30px;
     font-size: 12px;
   }
+
+  .clues-meta-row {
+    justify-content: center;
+  }
+
+  .clues-reset-btn,
+  .scratchpad-clear-btn {
+    min-height: 34px;
+    padding: 0 12px;
+  }
 }
 
 @media (max-width: 440px) {
@@ -2036,7 +2104,9 @@ html[data-reduced-motion="true"] .padlock.is-unlocked .padlock-shackle {
   .difficulty-option,
   .btn,
   .utility-btn,
-  .modal-close-btn {
+  .modal-close-btn,
+  .clues-reset-btn,
+  .scratchpad-clear-btn {
     transition: none;
   }
 

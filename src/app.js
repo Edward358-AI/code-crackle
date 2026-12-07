@@ -179,6 +179,7 @@ const scratchpadDrawerEl = document.getElementById('scratchpad-drawer');
 const scratchpadDigitsEl = document.getElementById('scratchpad-digits');
 const scratchpadSlotsEl = document.getElementById('scratchpad-slots');
 const clearNotesBtn = document.getElementById('clear-notes-btn');
+const resetMarksBtn = document.getElementById('reset-marks-btn');
 const hintBtn = document.getElementById('hint-btn');
 const revealBtn = document.getElementById('reveal-btn');
 const rulesToggleBtn = document.getElementById('rules-toggle-btn');
@@ -551,6 +552,32 @@ function applyMarkToButton(btn, mark, baseLabel) {
   btn.setAttribute('aria-label', `${baseLabel}: ${suffix}`);
 }
 
+function hasAnyMarks() {
+  return (
+    state.digitMarks.size > 0 ||
+    state.slotMarks.size > 0 ||
+    state.suspectedLiars.size > 0
+  );
+}
+
+function syncResetMarksButtons() {
+  const disabled = !hasAnyMarks();
+  clearNotesBtn.disabled = disabled;
+  resetMarksBtn.disabled = disabled;
+}
+
+function clearAllMarks() {
+  clearPendingConfirmations();
+  if (!hasAnyMarks()) return;
+  state.digitMarks.clear();
+  state.slotMarks.clear();
+  state.suspectedLiars.clear();
+  triggerHaptic(8);
+  syncClues();
+  syncScratchpad();
+  persistDailyProgress();
+}
+
 function toggleDigitMark(digit) {
   clearPendingConfirmations();
   cycleMark(state.digitMarks, digit);
@@ -714,6 +741,8 @@ function syncClues() {
       applyMarkToButton(btn, state.digitMarks.get(digit), `Digit ${digit}`);
     }
   }
+
+  syncResetMarksButtons();
 }
 
 function buildScratchpadDigits() {
@@ -786,6 +815,8 @@ function syncScratchpad() {
       );
     }
   }
+
+  syncResetMarksButtons();
 }
 
 function renderAttemptsLog() {
@@ -1793,15 +1824,8 @@ scratchpadBtn.addEventListener('click', () => {
   clearPendingConfirmations();
   setScratchpadOpen(scratchpadDrawerEl.hidden);
 });
-clearNotesBtn.addEventListener('click', () => {
-  clearPendingConfirmations();
-  state.digitMarks.clear();
-  state.slotMarks.clear();
-  state.suspectedLiars.clear();
-  syncClues();
-  syncScratchpad();
-  persistDailyProgress();
-});
+clearNotesBtn.addEventListener('click', clearAllMarks);
+resetMarksBtn.addEventListener('click', clearAllMarks);
 hintBtn.addEventListener('click', handleHint);
 revealBtn.addEventListener('click', handleReveal);
 

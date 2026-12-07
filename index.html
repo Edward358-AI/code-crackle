@@ -218,9 +218,20 @@
               </button>
             </div>
 
-            <p class="clues-hint-note" id="clues-hint-note">
-              Unique digits · Tap clue digits to mark (out / in)
-            </p>
+            <div class="clues-meta-row">
+              <p class="clues-hint-note" id="clues-hint-note">
+                Unique digits · Tap clue digits to mark (out / in)
+              </p>
+              <button
+                type="button"
+                class="clues-reset-btn"
+                id="reset-marks-btn"
+                title="Reset all clue and scratchpad marks to neutral"
+                disabled
+              >
+                Reset marks
+              </button>
+            </div>
             <div class="attempts-log" id="attempts-log" hidden aria-live="polite">
               <div class="attempts-log-title">Tested combinations</div>
               <ul class="attempts-log-list" id="attempts-log-list"></ul>
@@ -432,8 +443,14 @@
         <section class="scratchpad-drawer" id="scratchpad-drawer" hidden aria-label="Smart scratchpad">
           <div class="scratchpad-header">
             <span class="scratchpad-title">Smart Scratchpad</span>
-            <button type="button" class="scratchpad-clear-btn" id="clear-notes-btn">
-              Clear notes
+            <button
+              type="button"
+              class="scratchpad-clear-btn"
+              id="clear-notes-btn"
+              title="Reset all clue and scratchpad marks to neutral"
+              disabled
+            >
+              Reset marks
             </button>
           </div>
           <div class="scratchpad-grid-wrap">
