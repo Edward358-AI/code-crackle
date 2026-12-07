@@ -176,7 +176,7 @@ test('computeDailyScore, ranks, and spoiler-free formatShareText include stars c
     streak: 3,
     isArchive: false,
   });
-  assert.match(text, /Daily #2/);
+  assert.match(text, /^Code Crackle Daily #2/);
   assert.match(text, /★★★★☆/);
   assert.match(text, /900\/1000 \(Master\)/);
   assert.match(text, /1:18/);

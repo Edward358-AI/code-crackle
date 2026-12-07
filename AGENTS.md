@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering guide for agents working on **Crack the Code** (`code-crackle`).
+Engineering guide for agents working on **Code Crackle** (`code-crackle`).
 
 ## 1. Overview & Stack
 - **Architecture:** 100% client-side interactive padlock logic game built with vanilla HTML, CSS, and ES Modules (`index.html`, `styles.css`, `src/*.js`) + nightly pre-published Daily manifest (`public/data/dailies.json`), zero runtime dependencies, deployed on **Vercel** (`vercel.json`).

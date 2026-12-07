@@ -1,4 +1,4 @@
-# Crack the Code
+# Code Crackle
 
 An interactive padlock code-cracking logic game built with vanilla HTML, CSS, and ES Modules. Deduce the unique secret code from the clues—or test combinations directly on the dials—to pop open the vault.
 

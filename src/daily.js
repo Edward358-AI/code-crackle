@@ -997,7 +997,7 @@ export function formatShareText({
 }) {
   const grid = BONUS_CLUE_COSTS.map((_, i) => (i < bonusRevealed ? '🟨' : '⬜')).join('');
   const tryLabel = `${attempts} ${attempts === 1 ? 'try' : 'tries'}`;
-  const header = `Crack the Code Daily #${vaultNumber} · ${schedule.day} (${schedule.title} · ${formatStars(stars)})${isArchive ? ' [Archive]' : ''}`;
+  const header = `Code Crackle Daily #${vaultNumber} · ${schedule.day} (${schedule.title} · ${formatStars(stars)})${isArchive ? ' [Archive]' : ''}`;
   const timeSuffix = includeTimer ? ` · ${formatElapsed(elapsedSeconds)}` : '';
   const outcome = solved
     ? `Score: ${score}/1000 (${rank}) · ${tryLabel}${timeSuffix}`
