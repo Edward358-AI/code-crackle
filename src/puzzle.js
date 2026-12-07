@@ -27,6 +27,7 @@ export function hasLiarClue(difficulty = 'medium', mode = 'classic') {
 
 const codeCache = new Map();
 const maskCache = new Map();
+const digitMaskCache = new Map();
 
 // Reusable scratch buffers to eliminate per-call allocations in hot loops
 const SECRET_FREQ = new Int8Array(10);
@@ -91,6 +92,17 @@ function getCodeMasks(length) {
     getAllCodes(length, false);
   }
   return maskCache.get(length);
+}
+
+function getDigitMasks(length, allowRepeats) {
+  if (!allowRepeats) return getCodeMasks(length);
+  if (!digitMaskCache.has(length)) {
+    const codes = getAllCodes(length, true);
+    const masks = new Uint16Array(codes.length);
+    for (let i = 0; i < codes.length; i++) masks[i] = computeMask(codes[i]);
+    digitMaskCache.set(length, masks);
+  }
+  return digitMaskCache.get(length);
 }
 
 function evaluateDistinctPacked(a, maskA, b, maskB) {
@@ -827,7 +839,7 @@ function getDifficultyConfig(length, difficulty, useClassicGrade) {
   };
 }
 
-function applyRedactions(clues, length, allowRepeats, rng = Math.random) {
+function applyRedactions(clues, length, allowRepeats, rng = Math.random, preferAmbiguous = false) {
   const maxTarget = length === 4 ? 2 : 1;
   const nonAmb = shuffleInPlace(
     clues.map((c, i) => ({ c, i })).filter((x) => !x.c.ambiguous).map((x) => x.i),
@@ -837,7 +849,7 @@ function applyRedactions(clues, length, allowRepeats, rng = Math.random) {
     clues.map((c, i) => ({ c, i })).filter((x) => x.c.ambiguous).map((x) => x.i),
     rng
   );
-  const order = [...nonAmb, ...amb];
+  const order = preferAmbiguous ? [...amb, ...nonAmb] : [...nonAmb, ...amb];
   let redactedCount = 0;
 
   for (const idx of order) {
@@ -1005,6 +1017,39 @@ function buildStandardClues(
   return { clues, remainingIndices };
 }
 
+function hasSingleContradiction(liarBits, hBits) {
+  for (let j = 0; j < hBits.length; j++) {
+    const hb = hBits[j];
+    let any = false;
+    for (let w = 0; w < liarBits.length; w++) {
+      if (liarBits[w] & hb[w]) {
+        any = true;
+        break;
+      }
+    }
+    if (!any) return true;
+  }
+  return false;
+}
+
+function hasPairContradiction(liarBits, hBits) {
+  for (let a = 0; a < hBits.length; a++) {
+    const ha = hBits[a];
+    for (let b = a + 1; b < hBits.length; b++) {
+      const hb = hBits[b];
+      let any = false;
+      for (let w = 0; w < liarBits.length; w++) {
+        if (liarBits[w] & ha[w] & hb[w]) {
+          any = true;
+          break;
+        }
+      }
+      if (!any) return true;
+    }
+  }
+  return false;
+}
+
 function generateNightmarePuzzle(
   length,
   mode,
@@ -1021,7 +1066,15 @@ function generateNightmarePuzzle(
     }
   }
 
+  const wordCount = (allCodes.length + 31) >>> 5;
+  const liarBits = new Uint32Array(wordCount);
+
   for (let attempt = 0; attempt < 120; attempt++) {
+    const strictHonest = attempt < 10;
+    const strictLiar = attempt < 80;
+    const wantAmbiguousLiar = attempt < 60 && rng() < (length === 4 ? 0.3 : 0.15);
+    const targetHonestAmb = wantAmbiguousLiar ? 1 : 2;
+
     const secretIdx = Math.floor(rng() * allCodes.length);
     const secret = allCodes[secretIdx].slice();
     const secretMask = allMasks ? allMasks[secretIdx] : 0;
@@ -1030,8 +1083,8 @@ function generateNightmarePuzzle(
     let remainingIndices = Array.from({ length: allCodes.length }, (_, idx) => idx);
     let honest = [];
 
-    // Seed 2 ambiguous honest clues first so they survive pruning as informative constraints
-    for (let a = 0; a < 2; a++) {
+    // Seed ambiguous honest clues first so they survive pruning as informative constraints
+    for (let a = 0; a < targetHonestAmb; a++) {
       let bestCand = null;
       let bestMask = 0;
       let bestPlaced = 0;
@@ -1083,16 +1136,21 @@ function generateNightmarePuzzle(
       remainingIndices = bestRemaining;
     }
 
-    if (honest.length < 2) continue;
+    if (honest.length < targetHonestAmb) continue;
 
-    // Narrow remaining candidates to [secret] with standard honest clues
+    // Narrow remaining candidates to [secret] with standard honest clues (paced like Classic Hard)
     while (remainingIndices.length > 1 && honest.length < 9) {
       let bestCand = null;
       let bestPacked = 0;
       let bestRemaining = null;
-      let bestCount = Infinity;
+      let bestScore = Infinity;
 
+      const preferIntermediate = honest.length < targetHonestAmb + 1;
+      const applyPlacedPenalty = honest.length < targetHonestAmb + (length === 4 ? 2 : 1);
+      const targetRem = Math.max(2, Math.round(remainingIndices.length * 0.25));
+      const placedPenalty = strictHonest ? 300 : 120;
       const sampleSize = remainingIndices.length > 1000 ? 20 : 45;
+
       for (let s = 0; s < sampleSize; s++) {
         const candIdx = Math.floor(rng() * allCodes.length);
         const candidate = allCodes[candIdx];
@@ -1117,12 +1175,17 @@ function generateNightmarePuzzle(
         }
         if (nextRem.length === 0 || nextRem.length >= remainingIndices.length) continue;
 
-        if (nextRem.length < bestCount) {
-          bestCount = nextRem.length;
+        const baseScore = preferIntermediate
+          ? (nextRem.length > 1 ? Math.abs(nextRem.length - targetRem) : 10000)
+          : nextRem.length;
+        const score = baseScore + (placed === 1 && applyPlacedPenalty ? placedPenalty : 0);
+
+        if (score < bestScore) {
+          bestScore = score;
           bestCand = candidate;
           bestPacked = fbPacked;
           bestRemaining = nextRem;
-          if (bestCount === 1) break;
+          if (!preferIntermediate && nextRem.length === 1 && score <= 1) break;
         }
       }
 
@@ -1138,11 +1201,11 @@ function generateNightmarePuzzle(
 
     honest = pruneClues(honest, length, allowRepeats, rng);
 
-    // Ensure exactly 2 ambiguous clues survive; convert non-ambiguous clues if needed
+    // Ensure targetHonestAmb ambiguous clues survive; convert non-ambiguous clues if needed
     let ambCount = honest.filter((c) => c.ambiguous).length;
-    if (ambCount < 2) {
+    if (ambCount < targetHonestAmb) {
       for (const c of honest) {
-        if (ambCount >= 2) break;
+        if (ambCount >= targetHonestAmb) break;
         if (c.ambiguous) continue;
         c.ambiguous = true;
         if (hasUniqueSolution(honest, length, allowRepeats)) {
@@ -1152,29 +1215,62 @@ function generateNightmarePuzzle(
         }
       }
     }
-    if (ambCount !== 2) continue;
+    if (ambCount !== targetHonestAmb) continue;
 
-    if (needsRedacted && !applyRedactions(honest, length, allowRepeats, rng)) {
+    if (needsRedacted && !applyRedactions(honest, length, allowRepeats, rng, true)) {
       continue;
     }
 
-    // Collect candidates matching H.length - 1 honest clues; the liar must reject all of them + secret
+    // Single pass: pack honest clue bitsets and collect H.length - 1 near-miss codes
     const prepared = prepareCluesForSolver(honest, length, allowRepeats);
-    const badCodes = [];
+    const hBits = honest.map(() => new Uint32Array(wordCount));
+    const badIndices = [];
     for (let i = 0; i < allCodes.length; i++) {
       const code = allCodes[i];
       const mask = allMasks ? allMasks[i] : -1;
+      const w = i >>> 5;
+      const bit = 1 << (i & 31);
       let matched = 0;
       for (let j = 0; j < prepared.length; j++) {
-        if (matchPreparedClue(code, mask, prepared[j], allowRepeats)) matched++;
+        if (matchPreparedClue(code, mask, prepared[j], allowRepeats)) {
+          hBits[j][w] |= bit;
+          matched++;
+        }
       }
       if (matched === honest.length - 1) {
-        badCodes.push(code);
+        badIndices.push(i);
       }
     }
 
-    let liarClue = null;
-    for (let s = 0; s < 50 && !liarClue; s++) {
+    // shortcut: pairwise forced-digit cap only on 4d repeat boards (<10 attempts, <=4 forced digits); relax on fallback to keep <50ms
+    if (strictHonest && length === 4 && allowRepeats) {
+      const digitMasks = getDigitMasks(length, allowRepeats);
+      let tooForced = false;
+      for (let a = 0; a < hBits.length && !tooForced; a++) {
+        for (let b = a + 1; b < hBits.length && !tooForced; b++) {
+          let alwaysIn = 0x3ff;
+          let anyIn = 0;
+          for (let w = 0; w < wordCount; w++) {
+            let bits = hBits[a][w] & hBits[b][w];
+            while (bits) {
+              const lsb = bits & -bits;
+              const idx = (w << 5) + 31 - Math.clz32(lsb);
+              alwaysIn &= digitMasks[idx];
+              anyIn |= digitMasks[idx];
+              bits ^= lsb;
+            }
+          }
+          if (POPCOUNT_10[alwaysIn] + POPCOUNT_10[0x3ff & ~anyIn] > 4) {
+            tooForced = true;
+          }
+        }
+      }
+      if (tooForced) continue;
+    }
+
+    let bestLiar = null;
+    let bestRank = Infinity;
+    for (let s = 0; s < 50; s++) {
       const candIdx = Math.floor(rng() * allCodes.length);
       const candidate = allCodes[candIdx];
       const key = candidate.join('');
@@ -1186,37 +1282,104 @@ function generateNightmarePuzzle(
         : evaluateDistinctPacked(secret, secretMask, candidate, candMask);
       const truePlaced = truePacked >> 4;
       const trueWrongPos = truePacked & 15;
-      if (truePlaced > 1 || truePlaced + trueWrongPos === 0 || truePlaced + trueWrongPos >= length) {
+      const trueTotal = truePlaced + trueWrongPos;
+      if (truePlaced > 1 || trueTotal === 0 || trueTotal >= length) {
         continue;
       }
 
       if (allowRepeats) fillCandFreq(candidate);
-      shuffleInPlace(falseOptions, rng);
-      for (const [fp, fw] of falseOptions) {
-        if (fp === truePlaced && fw === trueWrongPos) continue;
-        const falsePacked = (fp << 4) | fw;
-        let collides = false;
-        for (let b = 0; b < badCodes.length; b++) {
-          const bCode = badCodes[b];
-          const bPacked = allowRepeats
-            ? evaluateWithCandFreqPacked(bCode, candidate)
-            : evaluatePacked(bCode, candidate);
-          if (bPacked === falsePacked) {
-            collides = true;
-            break;
-          }
+
+      if (wantAmbiguousLiar) {
+        const falseTotals = [];
+        for (let t = 1; t < length; t++) {
+          if (t !== trueTotal) falseTotals.push(t);
         }
-        if (!collides) {
-          liarClue = makeClue(candidate.slice(), fp, fw, {
+        shuffleInPlace(falseTotals, rng);
+        falseTotals.sort((a, b) => Math.abs(a - trueTotal) - Math.abs(b - trueTotal));
+
+        for (const ft of falseTotals) {
+          const rank = Math.abs(ft - trueTotal);
+          if (rank >= bestRank) break;
+          let collides = false;
+          for (let b = 0; b < badIndices.length; b++) {
+            const bPacked = evalCandAgainstCode(allCodes, allMasks, badIndices[b], candidate, candMask, allowRepeats);
+            if ((bPacked >> 4) + (bPacked & 15) === ft) {
+              collides = true;
+              break;
+            }
+          }
+          if (collides) continue;
+
+          if (strictLiar) {
+            liarBits.fill(0);
+            for (let i = 0; i < allCodes.length; i++) {
+              const cPacked = evalCandAgainstCode(allCodes, allMasks, i, candidate, candMask, allowRepeats);
+              if ((cPacked >> 4) + (cPacked & 15) === ft) {
+                liarBits[i >>> 5] |= 1 << (i & 31);
+              }
+            }
+            if (hasSingleContradiction(liarBits, hBits) || !hasPairContradiction(liarBits, hBits)) {
+              continue;
+            }
+          }
+
+          bestLiar = makeClue(candidate.slice(), 0, ft, {
+            ambiguous: true,
             isLiar: true,
             truePlaced,
             trueWrongPos,
           });
+          bestRank = rank;
           break;
         }
+        if (bestRank <= 1) break;
+      } else {
+        const liarRank = (fp, fw) => (length === 4 && fp + fw === 3 ? 4 : 0) + Math.abs(fp + fw - trueTotal);
+        const sortedOpts = shuffleInPlace(falseOptions, rng)
+          .slice()
+          .sort((a, b) => liarRank(a[0], a[1]) - liarRank(b[0], b[1]));
+
+        for (const [fp, fw] of sortedOpts) {
+          if (fp === truePlaced && fw === trueWrongPos) continue;
+          const rank = liarRank(fp, fw);
+          if (rank >= bestRank) break;
+
+          const falsePacked = (fp << 4) | fw;
+          let collides = false;
+          for (let b = 0; b < badIndices.length; b++) {
+            const bPacked = evalCandAgainstCode(allCodes, allMasks, badIndices[b], candidate, candMask, allowRepeats);
+            if (bPacked === falsePacked) {
+              collides = true;
+              break;
+            }
+          }
+          if (collides) continue;
+
+          if (strictLiar) {
+            liarBits.fill(0);
+            for (let i = 0; i < allCodes.length; i++) {
+              if (evalCandAgainstCode(allCodes, allMasks, i, candidate, candMask, allowRepeats) === falsePacked) {
+                liarBits[i >>> 5] |= 1 << (i & 31);
+              }
+            }
+            if (hasSingleContradiction(liarBits, hBits) || !hasPairContradiction(liarBits, hBits)) {
+              continue;
+            }
+          }
+
+          bestLiar = makeClue(candidate.slice(), fp, fw, {
+            isLiar: true,
+            truePlaced,
+            trueWrongPos,
+          });
+          bestRank = rank;
+          break;
+        }
+        if (bestRank <= 2) break;
       }
     }
 
+    const liarClue = bestLiar;
     if (!liarClue) continue;
 
     shuffleInPlace(honest, rng);

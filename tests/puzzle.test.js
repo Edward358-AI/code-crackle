@@ -20,6 +20,7 @@ import {
   MAX_HINTS_PER_CODE,
   MODES,
 } from '../src/puzzle.js';
+import { mulberry32 } from '../src/daily.js';
 
 test('mode and difficulty helpers match Section 2 export contract', () => {
   assert.deepEqual(MODES, ['classic', 'repeats', 'redacted', 'ultimate']);
@@ -318,8 +319,11 @@ function assertNightmarePuzzleBatch(length, mode, count) {
       if (clue.isLiar) {
         liarCount++;
         assert.equal(idx, puzzle.liarIndex);
-        assert.ok(clue.placed !== trueFb.placed || clue.wrongPos !== trueFb.wrongPos);
-        assert.equal(clue.ambiguous, false);
+        if (clue.ambiguous) {
+          assert.notEqual(clue.total, trueFb.placed + trueFb.wrongPos);
+        } else {
+          assert.ok(clue.placed !== trueFb.placed || clue.wrongPos !== trueFb.wrongPos);
+        }
         assert.equal(clue.redactedIndex, null);
       } else {
         assert.equal(clue.placed, trueFb.placed);
@@ -421,4 +425,51 @@ test('getHint reveals mismatched positions first and stops after MAX_HINTS_PER_C
 
   const capped = getHint(secret, [4, 2, 9], [1, 2]);
   assert.equal(capped, null);
+});
+
+test('4-digit ultimate enforces quiet 3-clue liar traps, ambiguous disguises, and plain rows', () => {
+  const rng = mulberry32(424242);
+  const allCodes = getAllCodes(4, true);
+  let ambLiars = 0;
+  let plainLiars = 0;
+  let loudPlainLiars = 0;
+  let plainRowSum = 0;
+
+  for (let n = 0; n < 30; n++) {
+    const puzzle = generatePuzzle(4, 'nightmare', 'ultimate', { rng });
+    const liar = puzzle.clues[puzzle.liarIndex];
+    const honest = puzzle.clues.filter((c) => !c.isLiar);
+
+    plainRowSum += puzzle.clues.filter((c) => !c.ambiguous && c.redactedIndex === null).length;
+    if (liar.ambiguous) {
+      ambLiars++;
+    } else {
+      plainLiars++;
+      if (liar.total === 3) loudPlainLiars++;
+    }
+
+    const liarMask = allCodes.map((code) => clueMatchesCode(code, liar, true));
+    const honestMasks = honest.map((h) => allCodes.map((code) => clueMatchesCode(code, h, true)));
+
+    for (let j = 0; j < honest.length; j++) {
+      assert.ok(
+        allCodes.some((_, k) => liarMask[k] && honestMasks[j][k]),
+        `single-clue Move-1 contradiction on board ${n}, honest ${j}`
+      );
+    }
+
+    let hasThreeClueTrap = false;
+    for (let a = 0; a < honest.length && !hasThreeClueTrap; a++) {
+      for (let b = a + 1; b < honest.length && !hasThreeClueTrap; b++) {
+        if (!allCodes.some((_, k) => liarMask[k] && honestMasks[a][k] && honestMasks[b][k])) {
+          hasThreeClueTrap = true;
+        }
+      }
+    }
+    assert.ok(hasThreeClueTrap, `expected 3-clue liar trap on board ${n}`);
+  }
+
+  assert.ok(ambLiars >= 1, `expected >= 1 ambiguous liar, got ${ambLiars}`);
+  assert.ok(loudPlainLiars <= Math.ceil(plainLiars * 0.6), `too many 3-right plain liars: ${loudPlainLiars}/${plainLiars}`);
+  assert.ok(plainRowSum / 30 >= 3, `expected >= 3 plain rows avg, got ${plainRowSum / 30}`);
 });
