@@ -1575,18 +1575,28 @@ body.is-modal-open {
   line-height: 1.55;
 }
 
+.modal-body h3 {
+  margin: 16px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.modal-body h3:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
 .modal-body ul {
   margin: 0;
   padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.modal-body .rules-sublist {
-  margin-top: 6px;
-  padding-left: 16px;
-  gap: 6px;
+  gap: 8px;
 }
 
 .modal-body code {

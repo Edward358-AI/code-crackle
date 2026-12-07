@@ -487,26 +487,52 @@
         </button>
       </div>
       <div class="modal-body">
+        <h3>Clues &amp; Edge Cases</h3>
         <ul>
           <li>
-            <strong>Daily Vault:</strong> Everyone gets the same 4-digit vault each day on a 1–5 star Security rating curve (separate from Freeplay, toggleable in Settings). Solve from the initial clues for 1,000 pts, or reveal up to 4 verified bonus clues (<code>-100 / -150 / -200 / -250 pts</code>). You have 5 attempts before Vault Lockdown.
+            <strong>Feedback:</strong> <code>Placed</code> = right digit &amp; slot; <code>Wrong pos</code> = right digit, different slot; <code>X right</code> = total matches (split hidden); <code>None right</code> = no digits in the code.
           </li>
           <li>
-            <strong>Weekly Schedule:</strong> Mon <strong>Classic</strong> · Tue <strong>Repeats</strong> · Wed <strong>Redacted</strong> · Thu <strong>Liar Vault</strong> (1 lying clue) · Fri &amp; Sat <strong>2 rotating Daily-Only Specialties</strong> · Sun <strong>Sunday Ultimate</strong>.
+            <strong>Repeats (1-to-1 matching):</strong> Each secret digit matches at most once — no double-counting (e.g., code <code>4456</code> vs <code>0944</code> = <code>2 wrong pos</code>; <code>4156</code> vs <code>0944</code> = <code>1 wrong pos</code>).
           </li>
           <li>
-            <strong>Daily-Only Specialties (Fri &amp; Sat):</strong>
-            <ul class="rules-sublist">
-              <li><strong>Rule Lock:</strong> Code obeys a stated constraint (digit sum, 2 even/2 odd, first+last, or no adjacent consecutive).</li>
-              <li><strong>Zero-Lock Vault:</strong> Every starting clue has <code>0 placed</code> digits.</li>
-              <li><strong>Twin Lock:</strong> Secret has exactly 1 repeated digit pair.</li>
-              <li><strong>Blackout Vault:</strong> Heavy <code>?</code> redactions across multiple clue rows.</li>
-              <li><strong>Blindfold Vault:</strong> Every starting clue shows only <code>X right</code>, paired with strictly ascending digits (<code>D1 &lt; D2 &lt; D3 &lt; D4</code>).</li>
-            </ul>
+            <strong>Redacted <code>?</code>:</strong> Each <code>?</code> is an independent hidden digit (not shared across rows). In unique-digit modes (<strong>Redacted</strong>, <strong>Blackout</strong>) it cannot repeat visible digits in its row; in <strong>Ultimate</strong> it can be any <code>0–9</code>.
           </li>
-          <li><strong>Freeplay Modes:</strong> Classic uses unique digits; Repeats allows repeated digits; Redacted masks 1–2 clue digits as <code>?</code> until round end; Ultimate combines Repeats, Redacted, ambiguous <code>X right</code> clues, 1 lying clue, and 1-shot Nightmare stakes.</li>
-          <li><strong>Clue feedback:</strong> Placed = right digit and position; Wrong pos = right digit, different position; X right = total matching digits (position split hidden); None right = no digits appear in the code.</li>
-          <li><strong>Smart Scratchpad &amp; Settings:</strong> Tap visible clue digits or the <code>0–9</code> strip to cycle neutral &rarr; out &rarr; in, track per-position candidates in the <code>D1–D4</code> slot grid, flag suspected liars with <strong>Liar?</strong>, and export or import your save data anytime in <strong>Settings</strong>.</li>
+          <li>
+            <strong>Lying clue:</strong> 1 starting row gives false feedback — it can be a plain row or an <code>X right</code> row, never a <code>?</code> row or a bonus clue.
+          </li>
+        </ul>
+
+        <h3>Daily Vault</h3>
+        <ul>
+          <li>
+            <strong>Scoring &amp; attempts:</strong> Everyone gets the same 4-digit vault on a 1–5★ Security rating curve (toggleable in Settings). Start at <code>1,000 pts</code> with <code>5</code> attempts (<code>Wrong</code>-only feedback, <code>-100 pts</code> per wrong guess) and up to <code>4</code> honest bonus clues (<code>-100 / -150 / -200 / -250 pts</code>, <code>50 pts</code> minimum on solve). Timer is display-only; Archive runs don't change your live streak.
+          </li>
+          <li>
+            <strong>Weekly schedule:</strong> Mon <strong>Classic</strong> · Tue <strong>Repeats</strong> · Wed <strong>Redacted</strong> · Thu <strong>Liar Vault</strong> · Fri &amp; Sat <strong>2 rotating Daily-Only Specialties</strong> · Sun <strong>Sunday Ultimate</strong> (still 5 attempts in Daily).
+          </li>
+        </ul>
+
+        <h3>Daily-Only Specialties (Fri &amp; Sat)</h3>
+        <ul>
+          <li><strong>Rule Lock:</strong> Unique digits obeying a stated rule (digit sum, 2 even/2 odd, first+last, or no adjacent consecutive).</li>
+          <li><strong>Zero-Lock Vault:</strong> Unique digits; every starting clue has <code>0 placed</code>.</li>
+          <li><strong>Twin Lock:</strong> Secret has exactly 1 repeated digit pair.</li>
+          <li><strong>Blackout Vault:</strong> Unique digits; heavy <code>?</code> redactions across multiple rows.</li>
+          <li><strong>Blindfold Vault:</strong> Unique digits strictly ascending (<code>D1 &lt; D2 &lt; D3 &lt; D4</code>); every starting clue shows only <code>X right</code>.</li>
+        </ul>
+
+        <h3>Freeplay &amp; Tools</h3>
+        <ul>
+          <li>
+            <strong>Modes:</strong> <strong>Classic</strong> (unique), <strong>Repeats</strong>, <strong>Redacted</strong> (<code>1–2</code> <code>?</code>), <strong>Ultimate</strong> (Repeats + Redacted + <code>2</code> <code>X right</code> + <code>1</code> liar + 1-shot).
+          </li>
+          <li>
+            <strong>Difficulties:</strong> <strong>Easy</strong> (<code>2</code> hints + guess feedback) · <strong>Medium</strong> (<code>1</code> hint + guess feedback) · <strong>Hard</strong> (<code>0</code> hints, <code>Wrong</code>-only) · <strong>Nightmare</strong> (<code>1</code> liar + <code>2</code> <code>X right</code> + 1-shot with 2-click confirm).
+          </li>
+          <li>
+            <strong>Scratchpad &amp; Settings:</strong> Tap visible clue digits or <code>0–9</code> to cycle neutral &rarr; out &rarr; in, mark slots in <code>D1–D4</code>, flag suspected liars with <strong>Liar?</strong>, and export/import saves in <strong>Settings</strong>.
+          </li>
         </ul>
       </div>
     </div>
