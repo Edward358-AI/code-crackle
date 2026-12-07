@@ -4,7 +4,9 @@ An interactive padlock code-cracking logic game built with vanilla HTML, CSS, an
 
 ## Features
 
-- **4 Game Modes × 3-Digit & 4-Digit Padlocks:**
+- **Daily Vault (`M + 4` Progressive Ease-Down):** Deterministic 100% client-side daily 4-digit puzzle (`YYYY-MM-DD`) on an independent **1–5 Star Security rating curve** with 5 anchor days (`Mon Classic` · `Tue Repeats` · `Wed Redacted` · `Thu Liar` · `Sun Sunday Ultimate`) plus **2 rotating Fri & Sat Daily-only specialties** (`Rule Lock`, `Zero-Lock Vault`, `Twin Lock`, `Blackout Vault`, `Blindfold Vault`), a visible Specialty Strip, 4 optional bonus clue reveals (`-100` / `-150` / `-200` / `-250` pts), a 5-attempt cap, Vault Score (`0–1,000`) & Rank, spoiler-free share cards, consecutive streaks, and a past-vaults Archive starting from `2026-12-06`.
+- **Settings & Save Data Export/Import:** Configure sound effects, Daily timer visibility, hiding the Daily star rating until round end, mobile haptics, reduced animations, and dial auto-advance in the Settings modal, or export/import a checksummed `CTC1...` Base64 save code to transfer `localStorage` progress across devices.
+- **4 Freeplay Modes × 3-Digit & 4-Digit Padlocks:**
   - **Classic:** Unique digits (`720` for 3-digit; `5,040` for 4-digit).
   - **Repeats:** Repeated digits allowed (`1,000` for 3-digit; `10,000` for 4-digit).
   - **Redacted:** Unique digits with `1` (3-digit) or `1–2` (4-digit) clue tiles masked as `?` until round end.
@@ -22,13 +24,20 @@ An interactive padlock code-cracking logic game built with vanilla HTML, CSS, an
 
 ## Running Locally
 
-Because the app uses ES Modules (`<script type="module">`), serve the directory over a local HTTP server:
+Install dependencies once, then run the Vite dev server with hot reload:
 
 ```bash
-python3 -m http.server 8000
+npm install
+npm run dev
 ```
 
-Then open `http://localhost:8000` in your browser.
+To expose the dev server to your network (for Tailscale devices, etc.):
+
+```bash
+npm run dev:host
+```
+
+Then open the printed `Local` or `Network` URL (e.g., `http://<your-tailscale-ip-or-ts-net-host>:8000`) in your browser. Alternatively, you can still serve the static files directly with `python3 -m http.server 8000`.
 
 ## Running Tests
 

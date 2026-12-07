@@ -1,4 +1,4 @@
-const MUTE_STORAGE_KEY = 'crack-code-muted';
+import { MUTE_STORAGE_KEY } from './state.js';
 
 let audioCtx = null;
 

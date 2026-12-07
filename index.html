@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Crack the Code — Padlock Logic Game</title>
+  <title>Crack the Code — Daily Vault &amp; Padlock Logic Game</title>
   <link
     rel="icon"
     type="image/svg+xml"
@@ -16,6 +16,13 @@
         var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         var resolved = pref === 'light' || pref === 'dark' ? pref : (dark ? 'dark' : 'light');
         document.documentElement.dataset.theme = resolved;
+        var settingsRaw = localStorage.getItem('crack-code-settings');
+        if (settingsRaw) {
+          var s = JSON.parse(settingsRaw);
+          if (s && s.reducedMotion) {
+            document.documentElement.dataset.reducedMotion = 'true';
+          }
+        }
       } catch (e) {
         document.documentElement.dataset.theme = 'light';
       }
@@ -44,312 +51,543 @@
           >clearwater022/crack-the-code-game</a>
         </p>
       </div>
-      <button
-        type="button"
-        class="utility-btn theme-btn"
-        id="theme-btn"
-        aria-label="Theme: Auto"
-        title="Switch theme (Light, Dark, Auto)"
-      >
-        <svg id="theme-icon" class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="12" rx="2" />
-          <path d="M8 20h8M12 16v4" />
-        </svg>
-        <span id="theme-label">Auto</span>
-      </button>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="utility-btn icon-btn"
+          id="settings-btn"
+          aria-label="Open settings"
+          title="Settings &amp; Save Data"
+        >
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+          <span class="settings-btn-label">Settings</span>
+        </button>
+        <button
+          type="button"
+          class="utility-btn theme-btn"
+          id="theme-btn"
+          aria-label="Theme: Auto"
+          title="Switch theme (Light, Dark, Auto)"
+        >
+          <svg id="theme-icon" class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="12" rx="2" />
+            <path d="M8 20h8M12 16v4" />
+          </svg>
+          <span id="theme-label">Auto</span>
+        </button>
+      </div>
     </header>
 
-    <section class="vault-card" id="vault-card" data-stakes="standard" aria-label="Padlock code-cracking game">
-      <div class="vault-main" id="vault-main">
-        <!-- Left column: Interactive Padlock -->
-        <div class="padlock-panel">
-          <div class="padlock" id="padlock" data-state="locked" data-digits="3">
-            <svg
-              class="padlock-shackle"
-              id="padlock-shackle"
-              viewBox="0 0 130 106"
-              width="130"
-              height="106"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="shackleMetal" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#8793a4" />
-                  <stop offset="26%" stop-color="#e3eaf2" />
-                  <stop offset="54%" stop-color="#b4bfce" />
-                  <stop offset="84%" stop-color="#798597" />
-                  <stop offset="100%" stop-color="#9ca8b8" />
-                </linearGradient>
-              </defs>
-              <path
-                id="shackle-outline"
-                d="M27 104 L27 48 A38 36 0 0 1 103 48 L103 86"
-                fill="none"
-                stroke="#4e5868"
-                stroke-width="17"
-                stroke-linecap="butt"
-              />
-              <path
-                id="shackle-metal"
-                d="M27 104 L27 48 A38 36 0 0 1 103 48 L103 86"
-                fill="none"
-                stroke="url(#shackleMetal)"
-                stroke-width="13"
-                stroke-linecap="butt"
-              />
-              <path
-                id="shackle-highlight"
-                d="M29 92 L29 48 A36 34 0 0 1 72 14"
-                fill="none"
-                stroke="rgba(255,255,255,0.48)"
-                stroke-width="2.5"
-                stroke-linecap="round"
-              />
-              <rect
-                id="shackle-notch"
-                x="94.5"
-                y="75"
-                width="4.5"
-                height="6.5"
-                rx="1.5"
-                fill="#434d5c"
-              />
-            </svg>
+    <!-- View Switcher: Daily Vault vs Freeplay -->
+    <div class="view-switcher" role="group" aria-label="Game view">
+      <button
+        type="button"
+        class="view-option is-active"
+        id="view-daily-btn"
+        data-view="daily"
+        aria-pressed="true"
+      >
+        Daily Vault
+      </button>
+      <button
+        type="button"
+        class="view-option"
+        id="view-freeplay-btn"
+        data-view="freeplay"
+        aria-pressed="false"
+      >
+        Freeplay
+      </button>
+    </div>
 
-            <div class="padlock-body" id="padlock-body">
-              <div class="padlock-collars" aria-hidden="true">
-                <span class="shackle-collar"></span>
-                <span class="shackle-collar"></span>
+    <div class="game-layout">
+      <section class="vault-card" id="vault-card" data-stakes="standard" aria-label="Padlock code-cracking game">
+        <!-- Daily Header Bar -->
+        <div class="daily-header" id="daily-header">
+          <div class="daily-title-group">
+            <span class="daily-title" id="daily-title">Daily #2 · Mon · Classic Vault</span>
+            <span class="daily-archive-tag" id="daily-archive-tag" hidden>Archive</span>
+          </div>
+          <div class="daily-header-actions">
+            <span class="daily-timer" id="daily-timer" aria-label="Elapsed time">0:00</span>
+            <button
+              type="button"
+              class="daily-archive-btn"
+              id="archive-btn"
+              aria-expanded="false"
+              aria-controls="daily-archive-drawer"
+            >
+              Archive (1)
+            </button>
+          </div>
+        </div>
+
+        <!-- Daily Specialty & Security Rating Strip -->
+        <div class="daily-specialty-strip" id="daily-specialty-strip">
+          <span class="daily-specialty-rule" id="daily-specialty-rule">Unique digits · Standard clues</span>
+          <span class="daily-rating-badge" id="daily-rating-badge" aria-label="Security rating">★★★☆☆</span>
+        </div>
+
+        <!-- Daily Archive Drawer -->
+        <div class="daily-archive-drawer" id="daily-archive-drawer" hidden>
+          <div class="archive-list" id="archive-list"></div>
+        </div>
+
+        <div class="vault-main" id="vault-main">
+          <!-- Left column: Interactive Padlock -->
+          <div class="padlock-panel">
+            <div class="padlock" id="padlock" data-state="locked" data-digits="4">
+              <svg
+                class="padlock-shackle"
+                id="padlock-shackle"
+                viewBox="0 0 162 126"
+                width="162"
+                height="126"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="shackleMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#8793a4" />
+                    <stop offset="26%" stop-color="#e3eaf2" />
+                    <stop offset="54%" stop-color="#b4bfce" />
+                    <stop offset="84%" stop-color="#798597" />
+                    <stop offset="100%" stop-color="#9ca8b8" />
+                  </linearGradient>
+                </defs>
+                <path
+                  id="shackle-outline"
+                  d="M27 122 L27 64 A54 52 0 0 1 135 64 L135 102"
+                  fill="none"
+                  stroke="#4e5868"
+                  stroke-width="17"
+                  stroke-linecap="butt"
+                />
+                <path
+                  id="shackle-metal"
+                  d="M27 122 L27 64 A54 52 0 0 1 135 64 L135 102"
+                  fill="none"
+                  stroke="url(#shackleMetal)"
+                  stroke-width="13"
+                  stroke-linecap="butt"
+                />
+                <path
+                  id="shackle-highlight"
+                  d="M29 108 L29 64 A52 50 0 0 1 88 15"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.48)"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
+                <rect
+                  id="shackle-notch"
+                  x="126.5"
+                  y="91"
+                  width="4.5"
+                  height="6.5"
+                  rx="1.5"
+                  fill="#434d5c"
+                />
+              </svg>
+
+              <div class="padlock-body" id="padlock-body">
+                <div class="padlock-collars" aria-hidden="true">
+                  <span class="shackle-collar"></span>
+                  <span class="shackle-collar"></span>
+                </div>
+                <div class="padlock-led" id="padlock-led" aria-hidden="true"></div>
+                <div class="padlock-dials" id="padlock-dials" data-digits="4"></div>
               </div>
-              <div class="padlock-led" id="padlock-led" aria-hidden="true"></div>
-              <div class="padlock-dials" id="padlock-dials" data-digits="3"></div>
+
+              <div class="padlock-shadow" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="vault-divider" aria-hidden="true"></div>
+
+          <!-- Right column: Logic Clues, Bonus Ladder & Tested Attempts -->
+          <div class="clues-panel">
+            <ul class="clues-list" id="clues-list" aria-label="Logic clues"></ul>
+
+            <div class="daily-bonus-wrap" id="daily-bonus-wrap">
+              <ul class="clues-list daily-bonus-list" id="daily-bonus-list" aria-label="Revealed bonus clues"></ul>
+              <button type="button" class="bonus-reveal-btn" id="reveal-bonus-btn">
+                Reveal bonus clue (+1/4 · -100 pts)
+              </button>
             </div>
 
-            <div class="padlock-shadow" aria-hidden="true"></div>
+            <p class="clues-hint-note" id="clues-hint-note">
+              Unique digits · Tap clue digits to mark (out / in)
+            </p>
+            <div class="attempts-log" id="attempts-log" hidden aria-live="polite">
+              <div class="attempts-log-title">Tested combinations</div>
+              <ul class="attempts-log-list" id="attempts-log-list"></ul>
+            </div>
           </div>
         </div>
 
-        <div class="vault-divider" aria-hidden="true"></div>
-
-        <!-- Right column: Logic Clues & Tested Attempts -->
-        <div class="clues-panel">
-          <ul class="clues-list" id="clues-list" aria-label="Logic clues"></ul>
-          <p class="clues-hint-note" id="clues-hint-note">
-            Unique digits · Tap clue digits to mark
-          </p>
-          <div class="attempts-log" id="attempts-log" hidden aria-live="polite">
-            <div class="attempts-log-title">Tested combinations</div>
-            <ul class="attempts-log-list" id="attempts-log-list"></ul>
+        <!-- Status Bar -->
+        <div class="status-bar" role="status" aria-live="polite">
+          <div class="status-cell">
+            <span class="status-label">Lock status</span>
+            <span class="status-value-row">
+              <span class="status-value" id="lock-status-text">Locked</span>
+              <span class="stakes-badge" id="stakes-badge" hidden>1 shot</span>
+            </span>
           </div>
-        </div>
-      </div>
-
-      <!-- Status Bar -->
-      <div class="status-bar" role="status" aria-live="polite">
-        <div class="status-cell">
-          <span class="status-label">Lock status</span>
-          <span class="status-value-row">
-            <span class="status-value" id="lock-status-text">Locked</span>
-            <span class="stakes-badge" id="stakes-badge" hidden>1 shot</span>
-          </span>
-        </div>
-        <div class="status-cell">
-          <span class="status-label">Attempts</span>
-          <span class="status-value" id="attempts-count">0</span>
-        </div>
-        <div class="status-cell">
-          <span class="status-label">Cracked</span>
-          <span class="status-value" id="cracked-count">0</span>
-        </div>
-      </div>
-
-      <div class="mode-stats-bar" id="mode-stats-bar" aria-live="polite">
-        <span class="mode-stats-label" id="mode-stats-label">3-Digit Classic · Medium</span>
-        <span class="mode-stats-metrics" id="mode-stats-metrics">Mode cracked: 0 · No-hint: 0 · Best: — · Streak: 0</span>
-      </div>
-
-      <!-- Controls -->
-      <div class="controls-section">
-        <div class="mode-control">
-          <span class="control-label" id="mode-label">Mode</span>
-          <div class="mode-toggle" role="group" aria-labelledby="mode-label">
-            <button
-              type="button"
-              class="mode-option is-active"
-              id="mode-classic-btn"
-              data-mode="classic"
-              aria-pressed="true"
-            >
-              Classic
-            </button>
-            <button
-              type="button"
-              class="mode-option"
-              id="mode-repeats-btn"
-              data-mode="repeats"
-              aria-pressed="false"
-            >
-              Repeats
-            </button>
-            <button
-              type="button"
-              class="mode-option"
-              id="mode-redacted-btn"
-              data-mode="redacted"
-              aria-pressed="false"
-            >
-              Redacted
-            </button>
-            <button
-              type="button"
-              class="mode-option"
-              id="mode-ultimate-btn"
-              data-mode="ultimate"
-              aria-pressed="false"
-            >
-              Ultimate
-            </button>
+          <div class="status-cell">
+            <span class="status-label" id="attempts-label">Attempts</span>
+            <span class="status-value" id="attempts-count">0 / 5</span>
+          </div>
+          <div class="status-cell">
+            <span class="status-label" id="cracked-label">Daily streak</span>
+            <span class="status-value" id="cracked-count">0</span>
           </div>
         </div>
 
-        <div class="size-control">
-          <span class="control-label" id="padlock-size-label">Padlock size</span>
-          <div class="size-toggle" role="group" aria-labelledby="padlock-size-label">
-            <button
-              type="button"
-              class="size-option is-active"
-              id="size-3-btn"
-              data-size="3"
-              aria-pressed="true"
-            >
-              3-Digit
+        <div class="mode-stats-bar" id="mode-stats-bar" aria-live="polite">
+          <span class="mode-stats-label" id="mode-stats-label">Daily Vault</span>
+          <span class="mode-stats-metrics" id="mode-stats-metrics">Solved: 0 · Best score: — · Max streak: 0</span>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls-section">
+          <!-- Daily Completion / Share Card -->
+          <div class="daily-result-card" id="daily-result-card" hidden>
+            <div class="daily-result-summary">
+              <div>
+                <div class="daily-result-score" id="daily-result-score">1000 / 1000</div>
+                <div class="daily-result-meta" id="daily-result-meta">Grandmaster · 1 try · 0:42</div>
+              </div>
+              <div class="daily-countdown" id="daily-countdown">Next vault in --:--:--</div>
+            </div>
+            <div class="daily-result-actions">
+              <button type="button" class="btn btn-primary" id="daily-share-btn">
+                Copy result
+              </button>
+              <button type="button" class="btn btn-secondary" id="daily-freeplay-btn">
+                Play Freeplay
+              </button>
+            </div>
+          </div>
+
+          <!-- Freeplay Controls -->
+          <div class="freeplay-controls" id="freeplay-controls" hidden>
+            <div class="mode-control">
+              <span class="control-label" id="mode-label">Mode</span>
+              <div class="mode-toggle" role="group" aria-labelledby="mode-label">
+                <button
+                  type="button"
+                  class="mode-option is-active"
+                  id="mode-classic-btn"
+                  data-mode="classic"
+                  aria-pressed="true"
+                >
+                  Classic
+                </button>
+                <button
+                  type="button"
+                  class="mode-option"
+                  id="mode-repeats-btn"
+                  data-mode="repeats"
+                  aria-pressed="false"
+                >
+                  Repeats
+                </button>
+                <button
+                  type="button"
+                  class="mode-option"
+                  id="mode-redacted-btn"
+                  data-mode="redacted"
+                  aria-pressed="false"
+                >
+                  Redacted
+                </button>
+                <button
+                  type="button"
+                  class="mode-option"
+                  id="mode-ultimate-btn"
+                  data-mode="ultimate"
+                  aria-pressed="false"
+                >
+                  Ultimate
+                </button>
+              </div>
+            </div>
+
+            <div class="size-control">
+              <span class="control-label" id="padlock-size-label">Padlock size</span>
+              <div class="size-toggle" role="group" aria-labelledby="padlock-size-label">
+                <button
+                  type="button"
+                  class="size-option is-active"
+                  id="size-3-btn"
+                  data-size="3"
+                  aria-pressed="true"
+                >
+                  3-Digit
+                </button>
+                <button
+                  type="button"
+                  class="size-option"
+                  id="size-4-btn"
+                  data-size="4"
+                  aria-pressed="false"
+                >
+                  4-Digit
+                </button>
+              </div>
+            </div>
+
+            <div class="difficulty-control">
+              <span class="control-label" id="difficulty-label">Difficulty</span>
+              <div class="difficulty-toggle" role="group" aria-labelledby="difficulty-label">
+                <button
+                  type="button"
+                  class="difficulty-option"
+                  id="diff-easy-btn"
+                  data-difficulty="easy"
+                  aria-pressed="false"
+                >
+                  Easy
+                </button>
+                <button
+                  type="button"
+                  class="difficulty-option is-active"
+                  id="diff-medium-btn"
+                  data-difficulty="medium"
+                  aria-pressed="true"
+                >
+                  Medium
+                </button>
+                <button
+                  type="button"
+                  class="difficulty-option"
+                  id="diff-hard-btn"
+                  data-difficulty="hard"
+                  aria-pressed="false"
+                >
+                  Hard
+                </button>
+                <button
+                  type="button"
+                  class="difficulty-option"
+                  id="diff-nightmare-btn"
+                  data-difficulty="nightmare"
+                  aria-pressed="false"
+                >
+                  Nightmare
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-row" id="action-row">
+            <button type="button" class="btn btn-primary" id="unlock-btn">
+              Unlock
             </button>
-            <button
-              type="button"
-              class="size-option"
-              id="size-4-btn"
-              data-size="4"
-              aria-pressed="false"
-            >
-              4-Digit
+            <button type="button" class="btn btn-secondary" id="new-code-btn" hidden>
+              New code
             </button>
           </div>
-        </div>
-
-        <div class="difficulty-control">
-          <span class="control-label" id="difficulty-label">Difficulty</span>
-          <div class="difficulty-toggle" role="group" aria-labelledby="difficulty-label">
-            <button
-              type="button"
-              class="difficulty-option"
-              id="diff-easy-btn"
-              data-difficulty="easy"
-              aria-pressed="false"
-            >
-              Easy
-            </button>
-            <button
-              type="button"
-              class="difficulty-option is-active"
-              id="diff-medium-btn"
-              data-difficulty="medium"
-              aria-pressed="true"
-            >
-              Medium
-            </button>
-            <button
-              type="button"
-              class="difficulty-option"
-              id="diff-hard-btn"
-              data-difficulty="hard"
-              aria-pressed="false"
-            >
-              Hard
-            </button>
-            <button
-              type="button"
-              class="difficulty-option"
-              id="diff-nightmare-btn"
-              data-difficulty="nightmare"
-              aria-pressed="false"
-            >
-              Nightmare
-            </button>
-          </div>
-        </div>
-
-        <div class="action-row">
-          <button type="button" class="btn btn-primary" id="unlock-btn">
-            Unlock
-          </button>
-          <button type="button" class="btn btn-secondary" id="new-code-btn">
-            New code
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Utility Footer -->
-    <footer class="utility-footer">
-      <div class="utility-actions">
-        <button
-          type="button"
-          class="utility-btn"
-          id="scratchpad-btn"
-          aria-expanded="false"
-          aria-controls="scratchpad-drawer"
-        >
-          Scratchpad
-        </button>
-        <button type="button" class="utility-btn" id="hint-btn">
-          Hint (1 left)
-        </button>
-        <button type="button" class="utility-btn" id="reveal-btn">
-          Reveal code
-        </button>
-        <button type="button" class="utility-btn" id="sound-btn" aria-pressed="true">
-          Sound: On
-        </button>
-        <button
-          type="button"
-          class="utility-btn"
-          id="rules-toggle-btn"
-          aria-expanded="false"
-          aria-controls="how-to-play"
-        >
-          How to play
-        </button>
-      </div>
-
-      <div class="hint-banner" id="hint-banner" hidden aria-live="polite"></div>
-
-      <section class="scratchpad-drawer" id="scratchpad-drawer" hidden aria-label="Smart scratchpad">
-        <div class="scratchpad-header">
-          <span class="scratchpad-title">Smart Scratchpad</span>
-          <button type="button" class="scratchpad-clear-btn" id="clear-notes-btn">
-            Clear notes
-          </button>
-        </div>
-        <div class="scratchpad-grid-wrap">
-          <div class="scratchpad-row scratchpad-global-row">
-            <span class="scratchpad-row-label">All</span>
-            <div class="scratchpad-cells" id="scratchpad-digits"></div>
-          </div>
-          <div class="scratchpad-slots" id="scratchpad-slots"></div>
         </div>
       </section>
 
-      <section class="how-to-play" id="how-to-play" hidden>
-        <h2>How to crack the vault</h2>
-        <ul>
-          <li><strong>Modes:</strong> Classic uses unique digits; Repeats allows repeated digits; Redacted masks 1–2 clue digits as <code>?</code> until round end; Ultimate combines Repeats, Redacted, ambiguous <code>X right</code> clues, 1 lying clue, and 1-shot Nightmare stakes.</li>
-          <li><strong>Clue feedback:</strong> Placed = right digit and position; Wrong pos = right digit, different position; X right = total matching digits (position split hidden); None right = no digits appear in the code.</li>
-          <li><strong>Difficulties &amp; Nightmare:</strong> Easy (2 hints), Medium (1 hint), Hard (0 hints, hides attempt breakdown), and Nightmare (1-shot sudden death, 1 unknown lying clue, 2 ambiguous clues, 0 hints, 2-click <strong>Unlock</strong> confirmation; a wrong guess triggers <strong>Vault Lockdown</strong>).</li>
-          <li><strong>Smart Scratchpad &amp; Controls:</strong> Tap visible clue digits or the drawer's <code>0–9</code> strip to cycle neutral &rarr; out &rarr; in, track per-position candidates in the <code>D1–D4</code> slot grid, and flag a suspected lying clue with <strong>Liar?</strong>.</li>
-        </ul>
-      </section>
-    </footer>
+      <!-- Right / Bottom Side Panel: Utilities & Smart Scratchpad -->
+      <aside class="side-panel" aria-label="Tools and scratchpad">
+        <section class="utility-card" aria-label="Game utilities">
+          <div class="utility-actions">
+            <button
+              type="button"
+              class="utility-btn"
+              id="scratchpad-btn"
+              aria-expanded="false"
+              aria-controls="scratchpad-drawer"
+            >
+              Scratchpad
+            </button>
+            <button type="button" class="utility-btn" id="hint-btn" hidden>
+              Hint (1 left)
+            </button>
+            <button type="button" class="utility-btn" id="reveal-btn" hidden>
+              Reveal code
+            </button>
+            <button
+              type="button"
+              class="utility-btn"
+              id="rules-toggle-btn"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="rules-modal"
+            >
+              How to play
+            </button>
+          </div>
+        </section>
+
+        <div class="hint-banner" id="hint-banner" hidden aria-live="polite"></div>
+
+        <section class="scratchpad-drawer" id="scratchpad-drawer" hidden aria-label="Smart scratchpad">
+          <div class="scratchpad-header">
+            <span class="scratchpad-title">Smart Scratchpad</span>
+            <button type="button" class="scratchpad-clear-btn" id="clear-notes-btn">
+              Clear notes
+            </button>
+          </div>
+          <div class="scratchpad-grid-wrap">
+            <div class="scratchpad-row scratchpad-global-row">
+              <span class="scratchpad-row-label">All</span>
+              <div class="scratchpad-cells" id="scratchpad-digits"></div>
+            </div>
+            <div class="scratchpad-slots" id="scratchpad-slots"></div>
+          </div>
+        </section>
+      </aside>
+    </div>
   </main>
+
+  <!-- How to Play Modal -->
+  <div class="modal-backdrop" id="rules-modal" hidden>
+    <div
+      class="modal-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rules-modal-title"
+    >
+      <div class="modal-header">
+        <h2 id="rules-modal-title">How to crack the vault</h2>
+        <button
+          type="button"
+          class="modal-close-btn"
+          id="rules-close-btn"
+          aria-label="Close how to play"
+        >
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <ul>
+          <li>
+            <strong>Daily Vault:</strong> Everyone gets the same 4-digit vault each day on a 1–5 star Security rating curve (separate from Freeplay, toggleable in Settings). Solve from the initial clues for 1,000 pts, or reveal up to 4 verified bonus clues (<code>-100 / -150 / -200 / -250 pts</code>). You have 5 attempts before Vault Lockdown.
+          </li>
+          <li>
+            <strong>Weekly Schedule:</strong> Mon <strong>Classic</strong> · Tue <strong>Repeats</strong> · Wed <strong>Redacted</strong> · Thu <strong>Liar Vault</strong> (1 lying clue) · Fri &amp; Sat <strong>2 rotating Daily-Only Specialties</strong> · Sun <strong>Sunday Ultimate</strong>.
+          </li>
+          <li>
+            <strong>Daily-Only Specialties (Fri &amp; Sat):</strong>
+            <ul class="rules-sublist">
+              <li><strong>Rule Lock:</strong> Code obeys a stated constraint (digit sum, 2 even/2 odd, first+last, or no adjacent consecutive).</li>
+              <li><strong>Zero-Lock Vault:</strong> Every starting clue has <code>0 placed</code> digits.</li>
+              <li><strong>Twin Lock:</strong> Secret has exactly 1 repeated digit pair.</li>
+              <li><strong>Blackout Vault:</strong> Heavy <code>?</code> redactions across multiple clue rows.</li>
+              <li><strong>Blindfold Vault:</strong> Every starting clue shows only <code>X right</code>, paired with strictly ascending digits (<code>D1 &lt; D2 &lt; D3 &lt; D4</code>).</li>
+            </ul>
+          </li>
+          <li><strong>Freeplay Modes:</strong> Classic uses unique digits; Repeats allows repeated digits; Redacted masks 1–2 clue digits as <code>?</code> until round end; Ultimate combines Repeats, Redacted, ambiguous <code>X right</code> clues, 1 lying clue, and 1-shot Nightmare stakes.</li>
+          <li><strong>Clue feedback:</strong> Placed = right digit and position; Wrong pos = right digit, different position; X right = total matching digits (position split hidden); None right = no digits appear in the code.</li>
+          <li><strong>Smart Scratchpad &amp; Settings:</strong> Tap visible clue digits or the <code>0–9</code> strip to cycle neutral &rarr; out &rarr; in, track per-position candidates in the <code>D1–D4</code> slot grid, flag suspected liars with <strong>Liar?</strong>, and export or import your save data anytime in <strong>Settings</strong>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Save Data Modal -->
+  <dialog class="settings-modal" id="settings-modal" aria-labelledby="settings-title">
+    <div class="settings-card">
+      <div class="modal-header">
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" class="modal-close-btn" id="settings-close-btn" aria-label="Close settings">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-body">
+        <div class="settings-section">
+          <label class="setting-row" for="setting-sound">
+            <span class="setting-copy">
+              <span class="setting-label">Sound effects</span>
+              <span class="setting-desc">Mechanical dial clicks and latch audio</span>
+            </span>
+            <input type="checkbox" class="toggle-input" id="setting-sound" />
+          </label>
+
+          <label class="setting-row" for="setting-timer">
+            <span class="setting-copy">
+              <span class="setting-label">Show Daily timer</span>
+              <span class="setting-desc">Display elapsed clock in the Daily header</span>
+            </span>
+            <input type="checkbox" class="toggle-input" id="setting-timer" />
+          </label>
+
+          <label class="setting-row" for="setting-hide-rating">
+            <span class="setting-copy">
+              <span class="setting-label">Hide Daily difficulty rating</span>
+              <span class="setting-desc">Keep the 1–5 star Security rating hidden until you finish</span>
+            </span>
+            <input type="checkbox" class="toggle-input" id="setting-hide-rating" />
+          </label>
+
+          <label class="setting-row" for="setting-haptics">
+            <span class="setting-copy">
+              <span class="setting-label">Haptic feedback</span>
+              <span class="setting-desc">Subtle vibration on supported mobile devices</span>
+            </span>
+            <input type="checkbox" class="toggle-input" id="setting-haptics" />
+          </label>
+
+          <label class="setting-row" for="setting-reduced-motion">
+            <span class="setting-copy">
+              <span class="setting-label">Reduce animations</span>
+              <span class="setting-desc">Skip shackle, shake, and tumbler motion</span>
+            </span>
+            <input type="checkbox" class="toggle-input" id="setting-reduced-motion" />
+          </label>
+
+          <label class="setting-row" for="setting-auto-advance">
+            <span class="setting-copy">
+              <span class="setting-label">Auto-advance dial</span>
+              <span class="setting-desc">Move to the next dial after typing a digit</span>
+            </span>
+            <input type="checkbox" class="toggle-input" id="setting-auto-advance" />
+          </label>
+        </div>
+
+        <div class="settings-section settings-save-section">
+          <div class="settings-section-title">Save Data (Export / Import)</div>
+          <textarea
+            class="settings-textarea"
+            id="save-code-input"
+            rows="3"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Paste a CTC1... save code here to restore progress"
+            aria-label="Save data code"
+          ></textarea>
+          <div class="settings-save-actions">
+            <button type="button" class="btn btn-secondary settings-action-btn" id="export-save-btn">
+              Export &amp; Copy
+            </button>
+            <button type="button" class="btn btn-primary settings-action-btn" id="import-save-btn">
+              Import code
+            </button>
+          </div>
+          <p class="settings-status" id="settings-status" hidden aria-live="polite"></p>
+        </div>
+
+        <div class="settings-footer">
+          <button type="button" class="utility-btn reset-data-btn" id="reset-data-btn">
+            Reset all progress
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <script type="module" src="src/app.js"></script>
 </body>

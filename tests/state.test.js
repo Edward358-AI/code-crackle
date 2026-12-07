@@ -1,19 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_SETTINGS,
   evaluateUnlockStep,
+  exportSaveCode,
   getEffectiveDifficulty,
   getModeStats,
+  importSaveCode,
   loadCrackedCount,
+  loadDailyStore,
   loadPrefs,
+  loadSettings,
   loadStats,
   loadTheme,
+  MUTE_STORAGE_KEY,
   PREFS_STORAGE_KEY,
+  recordDailyCompletion,
   recordModeWin,
+  resetAllData,
   resetModeStreak,
   resolveTheme,
   saveCrackedCount,
+  saveDailyStore,
   savePrefs,
+  saveSettings,
   saveStats,
   saveTheme,
   STATS_STORAGE_KEY,
@@ -28,6 +38,9 @@ function createMemoryStorage(initial = {}) {
     },
     setItem(k, v) {
       store.set(k, String(v));
+    },
+    removeItem(k) {
+      store.delete(k);
     },
   };
 }
@@ -146,4 +159,141 @@ test('evaluateUnlockStep enforces unique guard, repeat guard, 2-click oneShot co
     evaluateUnlockStep({ ...base, lockedOut: true, digits: [1, 1, 2] }, ultimatePuzzle).action,
     'noop'
   );
+});
+
+test('settings persistence, Base64 save export/import, checksum rejection, and resetAllData', () => {
+  const src = createMemoryStorage();
+  assert.deepEqual(loadSettings(src), DEFAULT_SETTINGS);
+
+  saveSettings(src, {
+    showTimer: false,
+    hideDailyRating: true,
+    haptics: false,
+    reducedMotion: true,
+    autoAdvance: false,
+  });
+  savePrefs(src, 4, 'redacted', 'hard');
+  saveCrackedCount(src, 12);
+  saveStats(src, { '4-redacted-hard': { cracked: 3, cleanCracked: 3, bestAttempts: 1, streak: 2 } });
+  saveDailyStore(src, {
+    entries: {
+      '2026-12-06': { status: 'solved', score: 900 },
+      '2026-12-07': { status: 'in_progress', attempts: 2 },
+    },
+    streak: 2,
+    maxStreak: 2,
+    lastSolvedDateKey: '2026-12-06',
+    totalSolved: 2,
+    bestScore: 900,
+  });
+  src.setItem(MUTE_STORAGE_KEY, 'true');
+
+  // Migrating v1 daily store drops v1 in_progress entries while preserving completed history & stats
+  const migrated = loadDailyStore(src);
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.entries['2026-12-06']?.status, 'solved');
+  assert.equal(migrated.entries['2026-12-07'], undefined);
+  assert.equal(migrated.streak, 2);
+  assert.equal(migrated.totalSolved, 2);
+
+  const code = exportSaveCode(src);
+  assert.ok(code.startsWith('CTC1.'));
+
+  const dest = createMemoryStorage();
+  saveCrackedCount(dest, 1);
+
+  // Reject tampered checksum without clobbering dest
+  const badSig = code.slice(0, -1) + (code.endsWith('0') ? '1' : '0');
+  assert.equal(importSaveCode(dest, badSig).ok, false);
+  assert.equal(loadCrackedCount(dest), 1);
+
+  // Reject bad prefix without clobbering dest
+  assert.equal(importSaveCode(dest, 'BAD1.abc.12345678').ok, false);
+  assert.equal(loadCrackedCount(dest), 1);
+
+  // Valid import restores all sections including hideDailyRating
+  assert.deepEqual(importSaveCode(dest, code), { ok: true });
+  assert.equal(loadCrackedCount(dest), 12);
+  assert.deepEqual(loadPrefs(dest), { size: 4, mode: 'redacted', difficulty: 'hard' });
+  assert.equal(loadSettings(dest).reducedMotion, true);
+  assert.equal(loadSettings(dest).showTimer, false);
+  assert.equal(loadSettings(dest).hideDailyRating, true);
+  assert.equal(loadDailyStore(dest).bestScore, 900);
+  assert.equal(dest.getItem(MUTE_STORAGE_KEY), 'true');
+
+  // recordDailyCompletion keeps version: 2 so later in_progress entries survive loadDailyStore
+  let completed = recordDailyCompletion(loadDailyStore(dest), '2026-12-07', '2026-12-07', {
+    status: 'solved',
+    score: 1000,
+    digits: [1, 2, 3, 4],
+  });
+  assert.equal(completed.version, 2);
+  completed = {
+    ...completed,
+    entries: {
+      ...completed.entries,
+      '2026-12-06': { status: 'in_progress', attempts: 1, digits: [4, 5, 6, 7] },
+    },
+  };
+  saveDailyStore(dest, completed);
+  assert.equal(loadDailyStore(dest).entries['2026-12-06']?.status, 'in_progress');
+
+  // Corrupt entry fields inside daily store are sanitized instead of throwing on reload
+  saveDailyStore(dest, {
+    version: 2,
+    entries: {
+      '2026-12-07': {
+        status: 'in_progress',
+        digits: [99, 'bad'],
+        testedAttempts: [{ digits: null, feedback: 'Wrong' }, { digits: [1, 2, 3, 4], feedback: 'Wrong' }],
+        digitMarks: [[99, 'out'], [3, 'bad'], [2, 'in']],
+      },
+      '2026-12-05': 'corrupt',
+    },
+  });
+  const sanitized = loadDailyStore(dest);
+  assert.deepEqual(sanitized.entries['2026-12-07'].digits, [0, 0, 0, 0]);
+  assert.equal(sanitized.entries['2026-12-07'].testedAttempts.length, 1);
+  assert.deepEqual(sanitized.entries['2026-12-07'].digitMarks, [[2, 'in']]);
+  assert.equal(sanitized.entries['2026-12-05'], undefined);
+
+  // Importing a v1 save payload (no version field) drops v1 in_progress entries while keeping solved ones
+  const v1Payload = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      daily: {
+        entries: {
+          '2026-12-06': { status: 'solved', score: 850 },
+          '2026-12-07': { status: 'in_progress', attempts: 2 },
+        },
+        streak: 1,
+        maxStreak: 1,
+        totalSolved: 1,
+        bestScore: 850,
+      },
+    })
+  )
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+  const fnv1a = (s) => {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  };
+  const v1Code = `CTC1.${v1Payload}.${fnv1a(v1Payload).toString(16).padStart(8, '0')}`;
+  assert.deepEqual(importSaveCode(dest, v1Code), { ok: true });
+  assert.equal(loadDailyStore(dest).entries['2026-12-06']?.status, 'solved');
+  assert.equal(loadDailyStore(dest).entries['2026-12-07'], undefined);
+
+  // resetAllData clears progress while preserving theme
+  saveTheme(dest, 'dark');
+  resetAllData(dest);
+  assert.equal(loadCrackedCount(dest), 0);
+  assert.equal(loadDailyStore(dest).totalSolved, 0);
+  assert.equal(loadTheme(dest), 'dark');
 });

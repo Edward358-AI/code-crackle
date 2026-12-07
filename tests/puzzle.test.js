@@ -126,6 +126,23 @@ test('clueMatchesCode handles normal, ambiguous, and redacted clues with repeat 
   assert.equal(clueMatchesCode([1, 2, 7], redClue, false), true);
   assert.equal(clueMatchesCode([1, 2, 2], redClue, false), false);
   assert.equal(clueMatchesCode([1, 2, 2], redClue, true), true);
+
+  // Double-redacted 4-digit clue: [1, 2, ?, ?]
+  const doubleRedClue = { digits: [1, 2, 8, 9], placed: 2, wrongPos: 1, total: 3, redactedIndices: [2, 3] };
+  assert.equal(clueMatchesCode([1, 2, 7, 3], doubleRedClue, false), true);
+  assert.equal(clueMatchesCode([5, 6, 7, 8], doubleRedClue, false), false);
+
+  // Under !allowRepeats, hidden digits cannot repeat visible digits or each other
+  const doubleExact = { digits: [1, 2, 8, 9], placed: 4, wrongPos: 0, total: 4, redactedIndices: [2, 3] };
+  assert.equal(clueMatchesCode([1, 2, 7, 3], doubleExact, false), true);
+  assert.equal(clueMatchesCode([1, 2, 2, 7], doubleExact, false), false);
+  assert.equal(clueMatchesCode([1, 2, 2, 7], doubleExact, true), true);
+  assert.equal(clueMatchesCode([1, 2, 7, 7], doubleExact, false), false);
+  assert.equal(clueMatchesCode([1, 2, 7, 7], doubleExact, true), true);
+  const doubleAmb = { digits: [1, 2, 8, 9], placed: 2, wrongPos: 0, total: 2, ambiguous: true, redactedIndices: [2, 3] };
+  assert.equal(clueMatchesCode([5, 6, 1, 2], doubleAmb, false), true);
+  assert.equal(clueMatchesCode([1, 2, 3, 4], doubleAmb, false), true);
+  assert.equal(clueMatchesCode([1, 2, 3, 4], { ...doubleAmb, total: 1 }, false), false);
 });
 
 test('formatClueFeedback, formatTrueClueFeedback, and formatAttemptFeedback format cleanly', () => {

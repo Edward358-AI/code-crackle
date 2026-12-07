@@ -172,12 +172,19 @@ function clueMatchesFeedback(placed, wrongPos, clue) {
   return placed === clue.placed && wrongPos === clue.wrongPos;
 }
 
+export function getRedactedIndices(clue) {
+  if (Array.isArray(clue?.redactedIndices) && clue.redactedIndices.length > 0) {
+    return clue.redactedIndices;
+  }
+  return Number.isInteger(clue?.redactedIndex) ? [clue.redactedIndex] : [];
+}
+
 /**
  * Check whether a candidate code satisfies a single clue (normal, ambiguous, or redacted).
  */
 export function clueMatchesCode(code, clue, allowRepeats = false) {
-  const rIdx = clue.redactedIndex;
-  if (rIdx === null || rIdx === undefined) {
+  const rIndices = getRedactedIndices(clue);
+  if (rIndices.length === 0) {
     const packed = evaluatePacked(code, clue.digits);
     return clueMatchesFeedback(packed >> 4, packed & 15, clue);
   }
@@ -188,12 +195,15 @@ export function clueMatchesCode(code, clue, allowRepeats = false) {
   const targetT = clue.total ?? targetP + targetW;
   const amb = Boolean(clue.ambiguous);
 
+  const r0 = rIndices[0];
+  const r1 = rIndices.length > 1 ? rIndices[1] : -1;
+
   let basePlaced = 0;
   REDACT_CODE_FREQ.fill(0);
   REDACT_VIS_FREQ.fill(0);
   for (let i = 0; i < len; i++) {
     REDACT_CODE_FREQ[code[i]]++;
-    if (i !== rIdx) {
+    if (i !== r0 && i !== r1) {
       const g = clue.digits[i];
       REDACT_VIS_FREQ[g]++;
       if (code[i] === g) basePlaced++;
@@ -206,6 +216,29 @@ export function clueMatchesCode(code, clue, allowRepeats = false) {
     const b = REDACT_VIS_FREQ[d];
     baseTotal += a < b ? a : b;
   }
+
+  if (rIndices.length === 2) {
+    if (targetT < baseTotal || targetT > baseTotal + 2) return false;
+    if (!amb && (targetP < basePlaced || targetP > basePlaced + 2)) return false;
+
+    for (let d0 = 0; d0 < 10; d0++) {
+      if (!allowRepeats && REDACT_VIS_FREQ[d0] > 0) continue;
+      const p0 = basePlaced + (d0 === code[r0] ? 1 : 0);
+      const t0 = baseTotal + (REDACT_VIS_FREQ[d0] < REDACT_CODE_FREQ[d0] ? 1 : 0);
+      for (let d1 = 0; d1 < 10; d1++) {
+        if (!allowRepeats && (d1 === d0 || REDACT_VIS_FREQ[d1] > 0)) continue;
+        const p1 = p0 + (d1 === code[r1] ? 1 : 0);
+        const vis1 = REDACT_VIS_FREQ[d1] + (d1 === d0 ? 1 : 0);
+        const t1 = t0 + (vis1 < REDACT_CODE_FREQ[d1] ? 1 : 0);
+        if (amb ? t1 === targetT : p1 === targetP && t1 - p1 === targetW) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  const rIdx = r0;
 
   // Replacing '?' can only increase placed or total by 0 or 1
   if (targetT < baseTotal || targetT > baseTotal + 1) return false;
@@ -288,7 +321,7 @@ export function formatAttemptFeedback(result, difficulty = 'medium', mode = 'cla
 function prepareCluesForSolver(clues, length, allowRepeats) {
   return clues.map((clue) => ({
     clue,
-    isSimple: !clue.ambiguous && (clue.redactedIndex === null || clue.redactedIndex === undefined),
+    isSimple: !clue.ambiguous && getRedactedIndices(clue).length === 0,
     isDistinct: !allowRepeats && new Set(clue.digits).size === length,
     mask: !allowRepeats ? computeMask(clue.digits) : 0,
   }));
@@ -309,9 +342,9 @@ function matchPreparedClue(candidate, candMask, entry, allowRepeats) {
  * Find all codes of `length` matching exactly `clues.length - liarCount` clues.
  */
 export function findSolutions(clues, length, options = {}) {
-  const { allowRepeats = false, liarCount = 0 } = options;
-  const allCodes = getAllCodes(length, allowRepeats);
-  const allMasks = allowRepeats ? null : getCodeMasks(length);
+  const { allowRepeats = false, liarCount = 0, candidatePool = null } = options;
+  const allCodes = candidatePool ?? getAllCodes(length, allowRepeats);
+  const allMasks = !allowRepeats && !candidatePool ? getCodeMasks(length) : null;
   const prepared = prepareCluesForSolver(clues, length, allowRepeats);
   const targetMatches = clues.length - liarCount;
   const matches = [];
@@ -341,9 +374,9 @@ export function findSolutions(clues, length, options = {}) {
   return matches;
 }
 
-function hasUniqueSolution(clues, length, allowRepeats = false) {
-  const allCodes = getAllCodes(length, allowRepeats);
-  const allMasks = allowRepeats ? null : getCodeMasks(length);
+export function hasUniqueSolution(clues, length, allowRepeats = false, candidatePool = null) {
+  const allCodes = candidatePool ?? getAllCodes(length, allowRepeats);
+  const allMasks = !allowRepeats && !candidatePool ? getCodeMasks(length) : null;
   const prepared = prepareCluesForSolver(clues, length, allowRepeats);
   let count = 0;
 
@@ -634,9 +667,9 @@ export function gradePuzzle(clues, length) {
   return { tier: 3, directRounds: state.rounds, hypotheses };
 }
 
-function shuffleInPlace(arr) {
+function shuffleInPlace(arr, rng = Math.random) {
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
@@ -678,10 +711,10 @@ function makeClue(digits, placed, wrongPos, opts = {}) {
  * Prune redundant clues while maintaining a unique solution.
  * Normal clues are tested before ambiguous clues so ambiguous clues survive whenever informative.
  */
-function pruneClues(clues, length, allowRepeats = false) {
+function pruneClues(clues, length, allowRepeats = false, rng = Math.random) {
   const kept = clues.slice();
-  const normalItems = shuffleInPlace(kept.filter((c) => !c.ambiguous));
-  const ambiguousItems = shuffleInPlace(kept.filter((c) => c.ambiguous));
+  const normalItems = shuffleInPlace(kept.filter((c) => !c.ambiguous), rng);
+  const ambiguousItems = shuffleInPlace(kept.filter((c) => c.ambiguous), rng);
   const candidatesToTest = [...normalItems, ...ambiguousItems];
 
   for (const clue of candidatesToTest) {
@@ -794,10 +827,16 @@ function getDifficultyConfig(length, difficulty, useClassicGrade) {
   };
 }
 
-function applyRedactions(clues, length, allowRepeats) {
+function applyRedactions(clues, length, allowRepeats, rng = Math.random) {
   const maxTarget = length === 4 ? 2 : 1;
-  const nonAmb = shuffleInPlace(clues.map((c, i) => ({ c, i })).filter((x) => !x.c.ambiguous).map((x) => x.i));
-  const amb = shuffleInPlace(clues.map((c, i) => ({ c, i })).filter((x) => x.c.ambiguous).map((x) => x.i));
+  const nonAmb = shuffleInPlace(
+    clues.map((c, i) => ({ c, i })).filter((x) => !x.c.ambiguous).map((x) => x.i),
+    rng
+  );
+  const amb = shuffleInPlace(
+    clues.map((c, i) => ({ c, i })).filter((x) => x.c.ambiguous).map((x) => x.i),
+    rng
+  );
   const order = [...nonAmb, ...amb];
   let redactedCount = 0;
 
@@ -806,7 +845,7 @@ function applyRedactions(clues, length, allowRepeats) {
     const clue = clues[idx];
     if (clue.isLiar) continue;
 
-    const positions = shuffleInPlace(Array.from({ length }, (_, p) => p));
+    const positions = shuffleInPlace(Array.from({ length }, (_, p) => p), rng);
     for (const pos of positions) {
       clue.redactedIndex = pos;
       if (hasUniqueSolution(clues, length, allowRepeats)) {
@@ -820,6 +859,23 @@ function applyRedactions(clues, length, allowRepeats) {
   return redactedCount >= 1;
 }
 
+function applyAmbiguousClues(clues, length, allowRepeats, rng = Math.random) {
+  const order = shuffleInPlace(clues.map((_, i) => i), rng);
+  let ambCount = clues.filter((c) => c.ambiguous).length;
+  for (const idx of order) {
+    if (ambCount >= 2) break;
+    const clue = clues[idx];
+    if (clue.ambiguous || clue.isLiar || (clue.placed === 0 && clue.wrongPos === 0)) continue;
+    clue.ambiguous = true;
+    if (hasUniqueSolution(clues, length, allowRepeats)) {
+      ambCount++;
+    } else {
+      clue.ambiguous = false;
+    }
+  }
+  return ambCount >= 1;
+}
+
 function evalCandAgainstCode(allCodes, allMasks, rIdx, candidate, candMask, allowRepeats) {
   if (!allowRepeats) {
     return evaluateDistinctPacked(allCodes[rIdx], allMasks[rIdx], candidate, candMask);
@@ -827,24 +883,33 @@ function evalCandAgainstCode(allCodes, allMasks, rIdx, candidate, candMask, allo
   return evaluateWithCandFreqPacked(allCodes[rIdx], candidate);
 }
 
-function buildAnchorNoneRight(secret, length) {
+function buildAnchorNoneRight(secret, length, rng = Math.random) {
   const secretSet = new Set(secret);
   const disjointDigits = [];
   for (let d = 0; d <= 9; d++) {
     if (!secretSet.has(d)) disjointDigits.push(d);
   }
-  shuffleInPlace(disjointDigits);
+  shuffleInPlace(disjointDigits, rng);
   return disjointDigits.slice(0, length);
 }
 
-function buildStandardClues(secret, secretMask, length, allowRepeats, config, allCodes, allMasks) {
+function buildStandardClues(
+  secret,
+  secretMask,
+  length,
+  allowRepeats,
+  config,
+  allCodes,
+  allMasks,
+  rng = Math.random
+) {
   const usedKeys = new Set([secret.join('')]);
   let remainingIndices = Array.from({ length: allCodes.length }, (_, idx) => idx);
   const clues = [];
   let hasNoneRight = false;
 
-  if (Math.random() < config.anchorChance) {
-    const anchorDigits = buildAnchorNoneRight(secret, length);
+  if (rng() < config.anchorChance) {
+    const anchorDigits = buildAnchorNoneRight(secret, length, rng);
     const anchorMask = allowRepeats ? 0 : computeMask(anchorDigits);
     usedKeys.add(anchorDigits.join(''));
     clues.push(makeClue(anchorDigits, 0, 0));
@@ -911,7 +976,7 @@ function buildStandardClues(secret, secretMask, length, allowRepeats, config, al
     };
 
     for (let s = 0; s < sampleSize; s++) {
-      if (considerCandidate(Math.floor(Math.random() * allCodes.length), preferIntermediate)) {
+      if (considerCandidate(Math.floor(rng() * allCodes.length), preferIntermediate)) {
         break;
       }
     }
@@ -940,7 +1005,15 @@ function buildStandardClues(secret, secretMask, length, allowRepeats, config, al
   return { clues, remainingIndices };
 }
 
-function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allCodes, allMasks) {
+function generateNightmarePuzzle(
+  length,
+  mode,
+  allowRepeats,
+  needsRedacted,
+  allCodes,
+  allMasks,
+  rng = Math.random
+) {
   const falseOptions = [];
   for (let p = 0; p <= 1; p++) {
     for (let w = 0; p + w < length; w++) {
@@ -949,7 +1022,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
   }
 
   for (let attempt = 0; attempt < 120; attempt++) {
-    const secretIdx = Math.floor(Math.random() * allCodes.length);
+    const secretIdx = Math.floor(rng() * allCodes.length);
     const secret = allCodes[secretIdx].slice();
     const secretMask = allMasks ? allMasks[secretIdx] : 0;
     const usedKeys = new Set([secret.join('')]);
@@ -968,7 +1041,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
 
       const target = Math.max(2, Math.round(remainingIndices.length * 0.35));
       for (let s = 0; s < 24; s++) {
-        const candIdx = Math.floor(Math.random() * allCodes.length);
+        const candIdx = Math.floor(rng() * allCodes.length);
         const candidate = allCodes[candIdx];
         const key = candidate.join('');
         if (usedKeys.has(key)) continue;
@@ -1021,7 +1094,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
 
       const sampleSize = remainingIndices.length > 1000 ? 20 : 45;
       for (let s = 0; s < sampleSize; s++) {
-        const candIdx = Math.floor(Math.random() * allCodes.length);
+        const candIdx = Math.floor(rng() * allCodes.length);
         const candidate = allCodes[candIdx];
         const key = candidate.join('');
         if (usedKeys.has(key)) continue;
@@ -1063,7 +1136,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
       continue;
     }
 
-    honest = pruneClues(honest, length, allowRepeats);
+    honest = pruneClues(honest, length, allowRepeats, rng);
 
     // Ensure exactly 2 ambiguous clues survive; convert non-ambiguous clues if needed
     let ambCount = honest.filter((c) => c.ambiguous).length;
@@ -1081,7 +1154,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
     }
     if (ambCount !== 2) continue;
 
-    if (needsRedacted && !applyRedactions(honest, length, allowRepeats)) {
+    if (needsRedacted && !applyRedactions(honest, length, allowRepeats, rng)) {
       continue;
     }
 
@@ -1102,7 +1175,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
 
     let liarClue = null;
     for (let s = 0; s < 50 && !liarClue; s++) {
-      const candIdx = Math.floor(Math.random() * allCodes.length);
+      const candIdx = Math.floor(rng() * allCodes.length);
       const candidate = allCodes[candIdx];
       const key = candidate.join('');
       if (usedKeys.has(key)) continue;
@@ -1118,7 +1191,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
       }
 
       if (allowRepeats) fillCandFreq(candidate);
-      shuffleInPlace(falseOptions);
+      shuffleInPlace(falseOptions, rng);
       for (const [fp, fw] of falseOptions) {
         if (fp === truePlaced && fw === trueWrongPos) continue;
         const falsePacked = (fp << 4) | fw;
@@ -1146,8 +1219,8 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
 
     if (!liarClue) continue;
 
-    shuffleInPlace(honest);
-    const liarIndex = Math.floor(Math.random() * (honest.length + 1));
+    shuffleInPlace(honest, rng);
+    const liarIndex = Math.floor(rng() * (honest.length + 1));
     const clues = honest.slice();
     clues.splice(liarIndex, 0, liarClue);
 
@@ -1179,7 +1252,7 @@ function generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allC
 /**
  * Generate a puzzle of length 3 or 4 with a guaranteed unique solution and non-redundant clues.
  */
-export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classic') {
+export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classic', options = {}) {
   if (length !== 3 && length !== 4) {
     throw new Error(`Unsupported padlock length: ${length}. Expected 3 or 4.`);
   }
@@ -1190,6 +1263,8 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
     throw new Error(`Unsupported mode: ${mode}. Expected ${MODES.join(', ')}.`);
   }
 
+  const rng = options.rng ?? Math.random;
+  const forceAmbiguous = Boolean(options.forceAmbiguous);
   const effectiveDifficulty = mode === 'ultimate' ? 'nightmare' : difficulty;
   const allowRepeats = allowsRepeatedDigits(mode);
   const oneShot = isOneShotMode(effectiveDifficulty, mode);
@@ -1200,7 +1275,7 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
   const allMasks = allowRepeats ? null : getCodeMasks(length);
 
   if (oneShot) {
-    return generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allCodes, allMasks);
+    return generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allCodes, allMasks, rng);
   }
 
   const useClassicGrade = !allowRepeats;
@@ -1208,7 +1283,7 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
   let fallbackPuzzle = null;
 
   for (let attempt = 0; attempt < 100; attempt++) {
-    const secretIdx = Math.floor(Math.random() * allCodes.length);
+    const secretIdx = Math.floor(rng() * allCodes.length);
     const secret = allCodes[secretIdx].slice();
     // Repdigit secrets ([d,d,d]) have 0 wrongPos for every clue, so skip early when wrongPos >= 1 is required
     if (allowRepeats && effectiveDifficulty !== 'hard' && new Set(secret).size === 1) {
@@ -1216,17 +1291,17 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
     }
     const secretMask = allMasks ? allMasks[secretIdx] : 0;
 
-    const built = buildStandardClues(secret, secretMask, length, allowRepeats, config, allCodes, allMasks);
+    const built = buildStandardClues(secret, secretMask, length, allowRepeats, config, allCodes, allMasks, rng);
     if (built.remainingIndices.length !== 1 || !codesEqual(allCodes[built.remainingIndices[0]], secret)) {
       continue;
     }
 
-    let clues = pruneClues(built.clues, length, allowRepeats);
+    let clues = pruneClues(built.clues, length, allowRepeats, rng);
 
     // Order clues: shuffle informative clues, place any "None right" clue at the bottom
     const nonZero = clues.filter((c) => c.placed > 0 || c.wrongPos > 0);
     const noneRight = clues.filter((c) => c.placed === 0 && c.wrongPos === 0);
-    shuffleInPlace(nonZero);
+    shuffleInPlace(nonZero, rng);
     clues = [...nonZero, ...noneRight];
 
     const grade = useClassicGrade
@@ -1237,7 +1312,11 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
       continue;
     }
 
-    if (needsRedacted && !applyRedactions(clues, length, allowRepeats)) {
+    if (forceAmbiguous && !applyAmbiguousClues(clues, length, allowRepeats, rng)) {
+      continue;
+    }
+
+    if (needsRedacted && !applyRedactions(clues, length, allowRepeats, rng)) {
       continue;
     }
 

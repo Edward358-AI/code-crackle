@@ -1,3 +1,4 @@
+import { DAILY_SEED_VERSION, getPreviousDateKey, hashSeed, MAX_DAILY_ATTEMPTS } from './daily.js';
 import { DIFFICULTIES, MODES, evaluateGuess } from './puzzle.js';
 
 export const THEMES = ['light', 'dark', 'system'];
@@ -6,6 +7,18 @@ export const CRACKED_STORAGE_KEY = 'crack-code-cracked';
 export const PREFS_STORAGE_KEY = 'crack-code-prefs';
 export const STATS_STORAGE_KEY = 'crack-code-stats';
 export const THEME_STORAGE_KEY = 'crack-code-theme';
+export const DAILY_STORAGE_KEY = 'crack-code-daily';
+export const SETTINGS_STORAGE_KEY = 'crack-code-settings';
+export const MUTE_STORAGE_KEY = 'crack-code-muted';
+export const SAVE_CODE_PREFIX = 'CTC1';
+
+export const DEFAULT_SETTINGS = {
+  showTimer: true,
+  hideDailyRating: false,
+  haptics: true,
+  reducedMotion: false,
+  autoAdvance: true,
+};
 
 function readStorage(storage, key) {
   try {
@@ -23,17 +36,30 @@ function writeStorage(storage, key, value) {
   }
 }
 
+function removeStorage(storage, key) {
+  try {
+    if (storage && typeof storage.removeItem === 'function') {
+      storage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
+function normalizePrefs(raw) {
+  const size = raw?.size === 4 ? 4 : 3;
+  const mode = MODES.includes(raw?.mode) ? raw.mode : 'classic';
+  const difficulty = DIFFICULTIES.includes(raw?.difficulty)
+    ? raw.difficulty
+    : 'medium';
+  return { size, mode, difficulty };
+}
+
 export function loadPrefs(storage) {
   try {
     const raw = readStorage(storage, PREFS_STORAGE_KEY);
     if (!raw) return { size: 3, mode: 'classic', difficulty: 'medium' };
-    const parsed = JSON.parse(raw);
-    const size = parsed?.size === 4 ? 4 : 3;
-    const mode = MODES.includes(parsed?.mode) ? parsed.mode : 'classic';
-    const difficulty = DIFFICULTIES.includes(parsed?.difficulty)
-      ? parsed.difficulty
-      : 'medium';
-    return { size, mode, difficulty };
+    return normalizePrefs(JSON.parse(raw));
   } catch {
     return { size: 3, mode: 'classic', difficulty: 'medium' };
   }
@@ -63,6 +89,35 @@ export function resolveTheme(theme, prefersDark = false) {
   return prefersDark ? 'dark' : 'light';
 }
 
+function normalizeSettings(raw) {
+  return {
+    showTimer: typeof raw?.showTimer === 'boolean' ? raw.showTimer : DEFAULT_SETTINGS.showTimer,
+    hideDailyRating:
+      typeof raw?.hideDailyRating === 'boolean'
+        ? raw.hideDailyRating
+        : DEFAULT_SETTINGS.hideDailyRating,
+    haptics: typeof raw?.haptics === 'boolean' ? raw.haptics : DEFAULT_SETTINGS.haptics,
+    reducedMotion:
+      typeof raw?.reducedMotion === 'boolean' ? raw.reducedMotion : DEFAULT_SETTINGS.reducedMotion,
+    autoAdvance:
+      typeof raw?.autoAdvance === 'boolean' ? raw.autoAdvance : DEFAULT_SETTINGS.autoAdvance,
+  };
+}
+
+export function loadSettings(storage) {
+  try {
+    const raw = readStorage(storage, SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    return normalizeSettings(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(storage, settings) {
+  writeStorage(storage, SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+}
+
 export function loadCrackedCount(storage) {
   const raw = readStorage(storage, CRACKED_STORAGE_KEY);
   const parsed = Number.parseInt(raw ?? '0', 10);
@@ -78,7 +133,7 @@ export function loadStats(storage) {
     const raw = readStorage(storage, STATS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -86,6 +141,175 @@ export function loadStats(storage) {
 
 export function saveStats(storage, stats) {
   writeStorage(storage, STATS_STORAGE_KEY, JSON.stringify(stats));
+}
+
+function emptyDailyStore() {
+  return {
+    version: DAILY_SEED_VERSION,
+    entries: {},
+    streak: 0,
+    maxStreak: 0,
+    lastSolvedDateKey: null,
+    totalSolved: 0,
+    bestScore: 0,
+  };
+}
+
+function sanitizeMarkTuples(rawList, keyType) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  for (const item of rawList) {
+    if (!Array.isArray(item) || item.length !== 2) continue;
+    const [k, v] = item;
+    if (v !== 'out' && v !== 'in') continue;
+    if (keyType === 'number' && Number.isInteger(k) && k >= 0 && k <= 9) {
+      out.push([k, v]);
+    } else if (keyType === 'string' && typeof k === 'string') {
+      out.push([k, v]);
+    }
+  }
+  return out;
+}
+
+function sanitizeDailyEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    return null;
+  }
+  const status =
+    entry.status === 'solved' || entry.status === 'locked_out' || entry.status === 'in_progress'
+      ? entry.status
+      : 'in_progress';
+  const digits =
+    Array.isArray(entry.digits) &&
+    entry.digits.length === 4 &&
+    entry.digits.every((d) => Number.isInteger(d) && d >= 0 && d <= 9)
+      ? entry.digits.slice()
+      : [0, 0, 0, 0];
+  const testedAttempts = Array.isArray(entry.testedAttempts)
+    ? entry.testedAttempts
+        .filter(
+          (e) =>
+            e &&
+            Array.isArray(e.digits) &&
+            e.digits.every((d) => Number.isInteger(d) && d >= 0 && d <= 9) &&
+            typeof e.feedback === 'string'
+        )
+        .map((e) => ({ digits: e.digits.slice(), feedback: e.feedback }))
+    : [];
+  const suspectedLiars = Array.isArray(entry.suspectedLiars)
+    ? entry.suspectedLiars.filter((idx) => Number.isInteger(idx) && idx >= 0)
+    : [];
+
+  return {
+    status,
+    bonusRevealed:
+      Number.isFinite(entry.bonusRevealed) && entry.bonusRevealed >= 0 ? Math.floor(entry.bonusRevealed) : 0,
+    attempts: Number.isFinite(entry.attempts) && entry.attempts >= 0 ? Math.floor(entry.attempts) : 0,
+    wrongAttempts:
+      Number.isFinite(entry.wrongAttempts) && entry.wrongAttempts >= 0 ? Math.floor(entry.wrongAttempts) : 0,
+    testedAttempts,
+    digits,
+    elapsedSeconds:
+      Number.isFinite(entry.elapsedSeconds) && entry.elapsedSeconds >= 0 ? Math.floor(entry.elapsedSeconds) : 0,
+    stars: Number.isFinite(entry.stars) && entry.stars >= 0 ? Math.floor(entry.stars) : 0,
+    digitMarks: sanitizeMarkTuples(entry.digitMarks, 'number'),
+    slotMarks: sanitizeMarkTuples(entry.slotMarks, 'string'),
+    suspectedLiars,
+    score: Number.isFinite(entry.score) && entry.score >= 0 ? Math.floor(entry.score) : 0,
+    rank: typeof entry.rank === 'string' ? entry.rank : '',
+    isArchive: Boolean(entry.isArchive),
+  };
+}
+
+function normalizeDailyStore(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return emptyDailyStore();
+  }
+  const rawEntries =
+    raw.entries && typeof raw.entries === 'object' && !Array.isArray(raw.entries)
+      ? raw.entries
+      : {};
+  const isV2 = raw.version === DAILY_SEED_VERSION;
+  const entries = {};
+  for (const [k, rawEntry] of Object.entries(rawEntries)) {
+    const clean = sanitizeDailyEntry(rawEntry);
+    if (!clean) continue;
+    if (!isV2 && clean.status !== 'solved' && clean.status !== 'locked_out') {
+      continue;
+    }
+    entries[k] = clean;
+  }
+  return {
+    version: DAILY_SEED_VERSION,
+    entries,
+    streak: Number.isFinite(raw.streak) && raw.streak >= 0 ? raw.streak : 0,
+    maxStreak: Number.isFinite(raw.maxStreak) && raw.maxStreak >= 0 ? raw.maxStreak : 0,
+    lastSolvedDateKey: typeof raw.lastSolvedDateKey === 'string' ? raw.lastSolvedDateKey : null,
+    totalSolved: Number.isFinite(raw.totalSolved) && raw.totalSolved >= 0 ? raw.totalSolved : 0,
+    bestScore: Number.isFinite(raw.bestScore) && raw.bestScore >= 0 ? raw.bestScore : 0,
+  };
+}
+
+export function loadDailyStore(storage) {
+  try {
+    const raw = readStorage(storage, DAILY_STORAGE_KEY);
+    if (!raw) return emptyDailyStore();
+    const parsed = JSON.parse(raw);
+    const normalized = normalizeDailyStore(parsed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.version !== DAILY_SEED_VERSION) {
+      saveDailyStore(storage, normalized);
+    }
+    return normalized;
+  } catch {
+    return emptyDailyStore();
+  }
+}
+
+export function saveDailyStore(storage, store) {
+  writeStorage(storage, DAILY_STORAGE_KEY, JSON.stringify(store));
+}
+
+export function recordDailyCompletion(store, dateKey, todayKey, entryData) {
+  const base = normalizeDailyStore(store);
+  const prevEntry = base.entries[dateKey];
+  const wasCompleted = prevEntry?.status === 'solved' || prevEntry?.status === 'locked_out';
+  const isLiveToday = dateKey === todayKey;
+  const solved = entryData.status === 'solved';
+
+  let streak = base.streak;
+  let maxStreak = base.maxStreak;
+  let lastSolvedDateKey = base.lastSolvedDateKey;
+  let totalSolved = base.totalSolved;
+  let bestScore = base.bestScore;
+
+  if (!wasCompleted) {
+    if (solved) {
+      totalSolved += 1;
+      bestScore = Math.max(bestScore, entryData.score ?? 0);
+      if (isLiveToday) {
+        const prevDateKey = getPreviousDateKey(todayKey);
+        streak = lastSolvedDateKey === prevDateKey ? streak + 1 : 1;
+        maxStreak = Math.max(maxStreak, streak);
+        lastSolvedDateKey = todayKey;
+      }
+    } else if (isLiveToday) {
+      streak = 0;
+    }
+  }
+
+  const cleanEntry = sanitizeDailyEntry(entryData) ?? entryData;
+  return {
+    version: DAILY_SEED_VERSION,
+    entries: {
+      ...base.entries,
+      [dateKey]: cleanEntry,
+    },
+    streak,
+    maxStreak,
+    lastSolvedDateKey,
+    totalSolved,
+    bestScore,
+  };
 }
 
 export function getEffectiveDifficulty(mode = 'classic', difficulty = 'medium') {
@@ -149,7 +373,7 @@ export function findDuplicateIndices(digits) {
 }
 
 /**
- * Pure transition decision for an Unlock click.
+ * Pure transition decision for a Freeplay Unlock click.
  */
 export function evaluateUnlockStep(
   { unlocked, revealed, lockedOut, confirmUnlock, digits, testedAttempts, size },
@@ -184,4 +408,144 @@ export function evaluateUnlockStep(
     action: puzzle.oneShot ? 'lockdown' : 'wrong',
     result,
   };
+}
+
+/**
+ * Pure transition decision for a Daily Vault Unlock click (5-attempt cap).
+ */
+export function evaluateDailyUnlockStep(
+  { status, digits, testedAttempts, attempts },
+  dailyPuzzle,
+  maxAttempts = MAX_DAILY_ATTEMPTS
+) {
+  if (status === 'solved' || status === 'locked_out') {
+    return { action: 'noop' };
+  }
+
+  const { puzzle } = dailyPuzzle;
+  if (!puzzle.allowRepeats) {
+    const duplicateIndices = findDuplicateIndices(digits);
+    if (duplicateIndices.size > 0) {
+      return { action: 'duplicate', duplicateIndices };
+    }
+  }
+
+  const guessKey = digits.join('');
+  if (testedAttempts.some((entry) => entry.digits.join('') === guessKey)) {
+    return { action: 'repeat' };
+  }
+
+  const result = evaluateGuess(puzzle.secret, digits);
+  if (result.placed === puzzle.length) {
+    return { action: 'win', result };
+  }
+
+  const nextAttempts = attempts + 1;
+  return {
+    action: nextAttempts >= maxAttempts ? 'lockdown' : 'wrong',
+    result,
+  };
+}
+
+function encodeBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  const b64 =
+    typeof btoa === 'function'
+      ? b64EncodeBrowser(binary)
+      : Buffer.from(bytes).toString('base64');
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64EncodeBrowser(binary) {
+  return btoa(binary);
+}
+
+function decodeBase64Url(b64url) {
+  if (!/^[A-Za-z0-9\-_]+$/.test(b64url)) {
+    throw new Error('Invalid characters in save code');
+  }
+  const padded = b64url.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64url.length + 3) % 4);
+  if (typeof atob === 'function') {
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  }
+  return Buffer.from(padded, 'base64').toString('utf8');
+}
+
+function checksumHex(payload) {
+  return hashSeed(payload).toString(16).padStart(8, '0');
+}
+
+export function exportSaveCode(storage) {
+  const snapshot = {
+    v: 1,
+    prefs: loadPrefs(storage),
+    cracked: loadCrackedCount(storage),
+    stats: loadStats(storage),
+    daily: loadDailyStore(storage),
+    settings: loadSettings(storage),
+    muted: readStorage(storage, MUTE_STORAGE_KEY) === 'true',
+  };
+  const encoded = encodeBase64Url(JSON.stringify(snapshot));
+  return `${SAVE_CODE_PREFIX}.${encoded}.${checksumHex(encoded)}`;
+}
+
+export function importSaveCode(storage, rawCode) {
+  const trimmed = String(rawCode ?? '').trim();
+  const parts = trimmed.split('.');
+  if (parts.length !== 3 || parts[0] !== SAVE_CODE_PREFIX || !parts[1] || !parts[2]) {
+    return { ok: false, error: 'Invalid save code format.' };
+  }
+
+  const [, encoded, sig] = parts;
+  if (checksumHex(encoded) !== sig.toLowerCase()) {
+    return { ok: false, error: 'Save code checksum mismatch.' };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(decodeBase64Url(encoded));
+  } catch {
+    return { ok: false, error: 'Could not decode save data.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) {
+    return { ok: false, error: 'Unsupported save code version.' };
+  }
+
+  const prefs = normalizePrefs(parsed.prefs);
+  const cracked =
+    Number.isFinite(parsed.cracked) && parsed.cracked >= 0 ? Math.floor(parsed.cracked) : 0;
+  const stats =
+    parsed.stats && typeof parsed.stats === 'object' && !Array.isArray(parsed.stats)
+      ? parsed.stats
+      : {};
+  const daily = normalizeDailyStore(parsed.daily);
+  const settings = normalizeSettings(parsed.settings);
+  const muted = Boolean(parsed.muted);
+
+  savePrefs(storage, prefs.size, prefs.mode, prefs.difficulty);
+  saveCrackedCount(storage, cracked);
+  saveStats(storage, stats);
+  saveDailyStore(storage, daily);
+  saveSettings(storage, settings);
+  writeStorage(storage, MUTE_STORAGE_KEY, muted ? 'true' : 'false');
+
+  return { ok: true };
+}
+
+export function resetAllData(storage) {
+  removeStorage(storage, CRACKED_STORAGE_KEY);
+  removeStorage(storage, PREFS_STORAGE_KEY);
+  removeStorage(storage, STATS_STORAGE_KEY);
+  removeStorage(storage, DAILY_STORAGE_KEY);
+  removeStorage(storage, SETTINGS_STORAGE_KEY);
 }

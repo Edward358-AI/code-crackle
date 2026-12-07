@@ -1,25 +1,48 @@
 import {
+  BONUS_CLUE_COSTS,
+  computeDailyScore,
+  formatElapsed,
+  formatLocalDateKey,
+  formatShareText,
+  formatStars,
+  generateDailyPuzzle,
+  getArchiveDateKeys,
+  getScheduleForDate,
+  getVaultNumber,
+  MAX_DAILY_ATTEMPTS,
+} from './daily.js';
+import {
   formatAttemptFeedback,
   formatClueFeedback,
   formatTrueClueFeedback,
   generatePuzzle,
   getHint,
   getMaxHints,
+  getRedactedIndices,
   isOneShotMode,
 } from './puzzle.js';
 import {
+  evaluateDailyUnlockStep,
   evaluateUnlockStep,
+  exportSaveCode,
   getEffectiveDifficulty,
   getModeStats,
+  importSaveCode,
   loadCrackedCount,
+  loadDailyStore,
   loadPrefs,
+  loadSettings,
   loadStats,
   loadTheme,
+  recordDailyCompletion,
   recordModeWin,
+  resetAllData,
   resetModeStreak,
   resolveTheme,
   saveCrackedCount,
+  saveDailyStore,
   savePrefs,
+  saveSettings,
   saveStats,
   saveTheme,
   THEMES,
@@ -34,14 +57,34 @@ import {
 
 const storage = typeof localStorage !== 'undefined' ? localStorage : null;
 const initialPrefs = loadPrefs(storage);
+const dailyPuzzleCache = new Map();
+
+function getCachedDailyPuzzle(dateKey) {
+  if (!dailyPuzzleCache.has(dateKey)) {
+    dailyPuzzleCache.set(dateKey, generateDailyPuzzle(dateKey));
+  }
+  return dailyPuzzleCache.get(dateKey);
+}
 
 const state = {
+  view: 'daily',
+  todayKey: formatLocalDateKey(),
+  dailyDateKey: formatLocalDateKey(),
+  dailyData: null,
+  dailyStore: loadDailyStore(storage),
+  bonusRevealed: 0,
+  wrongAttempts: 0,
+  elapsedSeconds: 0,
+  dailyScore: 0,
+  dailyRank: '',
+
   size: initialPrefs.size,
   mode: initialPrefs.mode,
   difficulty: initialPrefs.difficulty,
   theme: loadTheme(storage),
+  settings: loadSettings(storage),
   puzzle: null,
-  digits: new Array(initialPrefs.size).fill(0),
+  digits: new Array(4).fill(0),
   attempts: 0,
   cracked: loadCrackedCount(storage),
   stats: loadStats(storage),
@@ -50,6 +93,7 @@ const state = {
   lockedOut: false,
   confirmUnlock: false,
   confirmReveal: false,
+  confirmReset: false,
   hintsUsed: 0,
   digitMarks: new Map(),
   slotMarks: new Map(),
@@ -58,12 +102,15 @@ const state = {
   revealedIndices: new Set(),
   duplicateIndices: new Set(),
   errorTimeoutId: null,
+
+  freeplaySnapshot: null,
 };
 
 let dialSlots = [];
 let clueRows = [];
 let scratchpadDigitButtons = [];
 let scratchpadSlotButtons = [];
+let shareCopyTimeoutId = null;
 
 // DOM references
 const vaultCardEl = document.getElementById('vault-card');
@@ -81,10 +128,36 @@ const attemptsLogEl = document.getElementById('attempts-log');
 const attemptsLogListEl = document.getElementById('attempts-log-list');
 const lockStatusTextEl = document.getElementById('lock-status-text');
 const stakesBadgeEl = document.getElementById('stakes-badge');
+const attemptsLabelEl = document.getElementById('attempts-label');
 const attemptsCountEl = document.getElementById('attempts-count');
+const crackedLabelEl = document.getElementById('cracked-label');
 const crackedCountEl = document.getElementById('cracked-count');
 const modeStatsLabelEl = document.getElementById('mode-stats-label');
 const modeStatsMetricsEl = document.getElementById('mode-stats-metrics');
+
+const viewDailyBtn = document.getElementById('view-daily-btn');
+const viewFreeplayBtn = document.getElementById('view-freeplay-btn');
+const dailyHeaderEl = document.getElementById('daily-header');
+const dailyTitleEl = document.getElementById('daily-title');
+const dailyArchiveTagEl = document.getElementById('daily-archive-tag');
+const dailyTimerEl = document.getElementById('daily-timer');
+const dailySpecialtyStripEl = document.getElementById('daily-specialty-strip');
+const dailySpecialtyRuleEl = document.getElementById('daily-specialty-rule');
+const dailyRatingBadgeEl = document.getElementById('daily-rating-badge');
+const archiveBtn = document.getElementById('archive-btn');
+const dailyArchiveDrawerEl = document.getElementById('daily-archive-drawer');
+const archiveListEl = document.getElementById('archive-list');
+const dailyBonusWrapEl = document.getElementById('daily-bonus-wrap');
+const dailyBonusListEl = document.getElementById('daily-bonus-list');
+const revealBonusBtn = document.getElementById('reveal-bonus-btn');
+const dailyResultCardEl = document.getElementById('daily-result-card');
+const dailyResultScoreEl = document.getElementById('daily-result-score');
+const dailyResultMetaEl = document.getElementById('daily-result-meta');
+const dailyCountdownEl = document.getElementById('daily-countdown');
+const dailyShareBtn = document.getElementById('daily-share-btn');
+const dailyFreeplayBtn = document.getElementById('daily-freeplay-btn');
+
+const freeplayControlsEl = document.getElementById('freeplay-controls');
 const modeButtons = [
   document.getElementById('mode-classic-btn'),
   document.getElementById('mode-repeats-btn'),
@@ -108,13 +181,29 @@ const scratchpadSlotsEl = document.getElementById('scratchpad-slots');
 const clearNotesBtn = document.getElementById('clear-notes-btn');
 const hintBtn = document.getElementById('hint-btn');
 const revealBtn = document.getElementById('reveal-btn');
-const soundBtn = document.getElementById('sound-btn');
 const rulesToggleBtn = document.getElementById('rules-toggle-btn');
-const howToPlayEl = document.getElementById('how-to-play');
+const rulesModalEl = document.getElementById('rules-modal');
+const rulesCloseBtn = document.getElementById('rules-close-btn');
 const hintBannerEl = document.getElementById('hint-banner');
+
 const themeBtn = document.getElementById('theme-btn');
 const themeIconEl = document.getElementById('theme-icon');
 const themeLabelEl = document.getElementById('theme-label');
+
+const settingsBtn = document.getElementById('settings-btn');
+const settingsModalEl = document.getElementById('settings-modal');
+const settingsCloseBtn = document.getElementById('settings-close-btn');
+const settingSoundEl = document.getElementById('setting-sound');
+const settingTimerEl = document.getElementById('setting-timer');
+const settingHideRatingEl = document.getElementById('setting-hide-rating');
+const settingHapticsEl = document.getElementById('setting-haptics');
+const settingReducedMotionEl = document.getElementById('setting-reduced-motion');
+const settingAutoAdvanceEl = document.getElementById('setting-auto-advance');
+const saveCodeInputEl = document.getElementById('save-code-input');
+const exportSaveBtn = document.getElementById('export-save-btn');
+const importSaveBtn = document.getElementById('import-save-btn');
+const settingsStatusEl = document.getElementById('settings-status');
+const resetDataBtn = document.getElementById('reset-data-btn');
 
 const themeMediaQuery =
   typeof window !== 'undefined' && window.matchMedia
@@ -143,6 +232,30 @@ function applyTheme(pref = state.theme) {
   themeBtn.setAttribute('aria-label', `Theme: ${label}`);
 }
 
+function applySettings() {
+  document.documentElement.dataset.reducedMotion = state.settings.reducedMotion
+    ? 'true'
+    : 'false';
+  dailyTimerEl.hidden = !state.settings.showTimer;
+  settingSoundEl.checked = !isMuted();
+  settingTimerEl.checked = state.settings.showTimer;
+  settingHideRatingEl.checked = state.settings.hideDailyRating;
+  settingHapticsEl.checked = state.settings.haptics;
+  settingReducedMotionEl.checked = state.settings.reducedMotion;
+  settingAutoAdvanceEl.checked = state.settings.autoAdvance;
+}
+
+function triggerHaptic(pattern) {
+  if (!state.settings.haptics) return;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore unsupported environments
+  }
+}
+
 function isRoundOver() {
   return state.unlocked || state.revealed || state.lockedOut;
 }
@@ -156,6 +269,72 @@ function clearPendingConfirmations() {
   state.confirmReveal = false;
   state.confirmUnlock = false;
   renderControls();
+}
+
+function serializeCurrentDailyEntry() {
+  const status = state.unlocked
+    ? 'solved'
+    : state.lockedOut
+      ? 'locked_out'
+      : 'in_progress';
+  return {
+    status,
+    bonusRevealed: state.bonusRevealed,
+    attempts: state.attempts,
+    wrongAttempts: state.wrongAttempts,
+    testedAttempts: state.testedAttempts.map((e) => ({
+      digits: e.digits.slice(),
+      feedback: e.feedback,
+    })),
+    digits: state.digits.slice(),
+    elapsedSeconds: state.elapsedSeconds,
+    stars: state.dailyData?.stars ?? 0,
+    digitMarks: [...state.digitMarks.entries()],
+    slotMarks: [...state.slotMarks.entries()],
+    suspectedLiars: [...state.suspectedLiars],
+    score: state.dailyScore,
+    rank: state.dailyRank,
+    isArchive: state.dailyDateKey !== state.todayKey,
+  };
+}
+
+function persistDailyProgress() {
+  if (state.view !== 'daily' || !state.dailyDateKey) return;
+  state.dailyStore = {
+    ...state.dailyStore,
+    entries: {
+      ...state.dailyStore.entries,
+      [state.dailyDateKey]: serializeCurrentDailyEntry(),
+    },
+  };
+  saveDailyStore(storage, state.dailyStore);
+}
+
+function saveFreeplaySnapshot() {
+  if (!state.puzzle) return;
+  state.freeplaySnapshot = {
+    size: state.size,
+    mode: state.mode,
+    difficulty: state.difficulty,
+    puzzle: state.puzzle,
+    digits: state.digits.slice(),
+    attempts: state.attempts,
+    unlocked: state.unlocked,
+    revealed: state.revealed,
+    lockedOut: state.lockedOut,
+    confirmUnlock: state.confirmUnlock,
+    confirmReveal: state.confirmReveal,
+    hintsUsed: state.hintsUsed,
+    digitMarks: new Map(state.digitMarks),
+    slotMarks: new Map(state.slotMarks),
+    suspectedLiars: new Set(state.suspectedLiars),
+    testedAttempts: state.testedAttempts.map((e) => ({
+      digits: e.digits.slice(),
+      feedback: e.feedback,
+    })),
+    revealedIndices: new Set(state.revealedIndices),
+    hintText: hintBannerEl.hidden ? '' : hintBannerEl.textContent,
+  };
 }
 
 function createChevronSvg(direction) {
@@ -193,7 +372,9 @@ function setDigit(index, value) {
   state.digits[index] = value;
   state.duplicateIndices.clear();
   playTick();
+  triggerHaptic(8);
   syncDials(index);
+  persistDailyProgress();
 }
 
 function buildDials(size) {
@@ -228,7 +409,6 @@ function buildDials(size) {
       drum.classList.remove('is-rolling');
     });
 
-    // Wheel scrolling
     drum.addEventListener(
       'wheel',
       (e) => {
@@ -240,7 +420,6 @@ function buildDials(size) {
       { passive: false }
     );
 
-    // Continuous pointer vertical drag
     let dragStartY = null;
     drum.addEventListener('pointerdown', (e) => {
       drum.focus();
@@ -265,7 +444,6 @@ function buildDials(size) {
     drum.addEventListener('pointerup', clearDrag);
     drum.addEventListener('pointercancel', clearDrag);
 
-    // Keyboard navigation & direct digit entry
     drum.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowUp') {
         e.preventDefault();
@@ -285,23 +463,22 @@ function buildDials(size) {
       } else if (/^[0-9]$/.test(e.key)) {
         e.preventDefault();
         if (isDialLocked(i)) return;
-        clearPendingConfirmations();
         const digit = Number(e.key);
         if (state.digits[i] !== digit) {
-          state.digits[i] = digit;
-          state.duplicateIndices.clear();
-          playTick();
-          syncDials(i);
+          setDigit(i, digit);
         } else if (state.duplicateIndices.size > 0) {
+          clearPendingConfirmations();
           state.duplicateIndices.clear();
           syncDials();
         }
-        let nextIdx = i + 1;
-        while (nextIdx < state.size && isDialLocked(nextIdx)) {
-          nextIdx++;
-        }
-        if (nextIdx < state.size) {
-          dialSlots[nextIdx]?.drum.focus();
+        if (state.settings.autoAdvance) {
+          let nextIdx = i + 1;
+          while (nextIdx < state.size && isDialLocked(nextIdx)) {
+            nextIdx++;
+          }
+          if (nextIdx < state.size) {
+            dialSlots[nextIdx]?.drum.focus();
+          }
         }
       } else if (e.key === 'Enter') {
         e.preventDefault();
@@ -379,81 +556,111 @@ function toggleDigitMark(digit) {
   cycleMark(state.digitMarks, digit);
   syncClues();
   syncScratchpad();
+  persistDailyProgress();
 }
 
 function toggleSlotMark(slotIndex, digit) {
   clearPendingConfirmations();
   cycleMark(state.slotMarks, `${slotIndex}-${digit}`);
   syncScratchpad();
+  persistDailyProgress();
+}
+
+function createClueRowElement(clue, idx, isBonus = false) {
+  const li = document.createElement('li');
+  li.className = 'clue-row';
+
+  const digitsWrap = document.createElement('div');
+  digitsWrap.className = 'clue-digits';
+
+  const tiles = [];
+  const redactedSet = new Set(getRedactedIndices(clue));
+  for (let pos = 0; pos < clue.digits.length; pos++) {
+    const digit = clue.digits[pos];
+    const isRedactedSlot = redactedSet.has(pos);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'clue-digit';
+
+    if (isRedactedSlot) {
+      btn.textContent = '?';
+      btn.disabled = true;
+      btn.classList.add('is-redacted');
+      btn.setAttribute('aria-label', 'Redacted digit');
+    } else {
+      btn.textContent = String(digit);
+      btn.addEventListener('click', () => toggleDigitMark(digit));
+    }
+
+    digitsWrap.appendChild(btn);
+    tiles.push({ btn, digit, isRedactedSlot });
+  }
+
+  const feedbackEl = document.createElement('span');
+  feedbackEl.className = 'clue-feedback';
+  feedbackEl.textContent = formatClueFeedback(clue);
+
+  let liarBtn = null;
+  if (isBonus) {
+    const badge = document.createElement('span');
+    badge.className = 'clue-verified-badge';
+    badge.textContent = 'Verified';
+    li.append(digitsWrap, feedbackEl, badge);
+  } else if (state.puzzle.hasLiar) {
+    liarBtn = document.createElement('button');
+    liarBtn.type = 'button';
+    liarBtn.className = 'clue-liar-toggle';
+    liarBtn.textContent = 'Liar?';
+    liarBtn.addEventListener('click', () => {
+      clearPendingConfirmations();
+      if (isRoundOver()) return;
+      if (state.suspectedLiars.has(idx)) {
+        state.suspectedLiars.delete(idx);
+      } else {
+        state.suspectedLiars.add(idx);
+      }
+      syncClues();
+      persistDailyProgress();
+    });
+    li.append(digitsWrap, feedbackEl, liarBtn);
+  } else {
+    li.append(digitsWrap, feedbackEl);
+  }
+
+  return { li, tiles, feedbackEl, liarBtn, clue, index: idx, isBonus };
 }
 
 function buildClues() {
   cluesListEl.innerHTML = '';
+  dailyBonusListEl.innerHTML = '';
   clueRows = [];
 
   for (let idx = 0; idx < state.puzzle.clues.length; idx++) {
-    const clue = state.puzzle.clues[idx];
-    const li = document.createElement('li');
-    li.className = 'clue-row';
-
-    const digitsWrap = document.createElement('div');
-    digitsWrap.className = 'clue-digits';
-
-    const tiles = [];
-    for (let pos = 0; pos < clue.digits.length; pos++) {
-      const digit = clue.digits[pos];
-      const isRedactedSlot = clue.redactedIndex === pos;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'clue-digit';
-
-      if (isRedactedSlot) {
-        btn.textContent = '?';
-        btn.disabled = true;
-        btn.classList.add('is-redacted');
-        btn.setAttribute('aria-label', 'Redacted digit');
-      } else {
-        btn.textContent = String(digit);
-        btn.addEventListener('click', () => toggleDigitMark(digit));
-      }
-
-      digitsWrap.appendChild(btn);
-      tiles.push({ btn, digit, isRedactedSlot });
-    }
-
-    const feedbackEl = document.createElement('span');
-    feedbackEl.className = 'clue-feedback';
-    feedbackEl.textContent = formatClueFeedback(clue);
-
-    let liarBtn = null;
-    if (state.puzzle.hasLiar) {
-      liarBtn = document.createElement('button');
-      liarBtn.type = 'button';
-      liarBtn.className = 'clue-liar-toggle';
-      liarBtn.textContent = 'Liar?';
-      liarBtn.addEventListener('click', () => {
-        clearPendingConfirmations();
-        if (isRoundOver()) return;
-        if (state.suspectedLiars.has(idx)) {
-          state.suspectedLiars.delete(idx);
-        } else {
-          state.suspectedLiars.add(idx);
-        }
-        syncClues();
-      });
-      li.append(digitsWrap, feedbackEl, liarBtn);
-    } else {
-      li.append(digitsWrap, feedbackEl);
-    }
-
-    cluesListEl.appendChild(li);
-    clueRows.push({ li, tiles, feedbackEl, liarBtn, clue, index: idx });
+    const row = createClueRowElement(state.puzzle.clues[idx], idx, false);
+    cluesListEl.appendChild(row.li);
+    clueRows.push(row);
   }
 
-  const repeatLabel = state.puzzle.allowRepeats ? 'Repeats allowed' : 'Unique digits';
-  cluesHintNoteEl.textContent = state.puzzle.hasLiar
-    ? `${repeatLabel} · 1 lying clue · Tap digits to mark or flag Liar?`
-    : `${repeatLabel} · Tap clue digits to mark (out / in)`;
+  if (state.view === 'daily' && state.dailyData) {
+    for (let b = 0; b < state.bonusRevealed; b++) {
+      const bonusClue = state.dailyData.bonusClues[b];
+      if (!bonusClue) continue;
+      const row = createClueRowElement(bonusClue, -1 - b, true);
+      dailyBonusListEl.appendChild(row.li);
+      clueRows.push(row);
+    }
+  }
+
+  if (state.view === 'daily') {
+    cluesHintNoteEl.textContent = state.puzzle.hasLiar
+      ? 'Tap clue digits to mark or flag Liar?'
+      : 'Tap clue digits to mark (out / in)';
+  } else {
+    const repeatLabel = state.puzzle.allowRepeats ? 'Repeats allowed' : 'Unique digits';
+    cluesHintNoteEl.textContent = state.puzzle.hasLiar
+      ? `${repeatLabel} · 1 lying clue · Tap digits to mark or flag Liar?`
+      : `${repeatLabel} · Tap clue digits to mark (out / in)`;
+  }
 
   syncClues();
 }
@@ -462,9 +669,9 @@ function syncClues() {
   const roundOver = isRoundOver();
 
   for (const row of clueRows) {
-    const { li, tiles, feedbackEl, liarBtn, clue, index } = row;
-    const isActualLiar = roundOver && clue.isLiar;
-    const isSuspected = !roundOver && state.suspectedLiars.has(index);
+    const { li, tiles, feedbackEl, liarBtn, clue, index, isBonus } = row;
+    const isActualLiar = !isBonus && roundOver && clue.isLiar;
+    const isSuspected = !isBonus && !roundOver && state.suspectedLiars.has(index);
 
     li.classList.toggle('is-suspected-liar', isSuspected);
     li.classList.toggle('is-actual-liar', isActualLiar);
@@ -611,8 +818,17 @@ function renderAttemptsLog() {
 }
 
 function renderStatus(statusOverride = null) {
-  attemptsCountEl.textContent = String(state.attempts);
-  crackedCountEl.textContent = String(state.cracked);
+  if (state.view === 'daily') {
+    attemptsLabelEl.textContent = 'Attempts';
+    attemptsCountEl.textContent = `${state.attempts} / ${MAX_DAILY_ATTEMPTS}`;
+    crackedLabelEl.textContent = 'Daily streak';
+    crackedCountEl.textContent = String(state.dailyStore.streak);
+  } else {
+    attemptsLabelEl.textContent = 'Attempts';
+    attemptsCountEl.textContent = String(state.attempts);
+    crackedLabelEl.textContent = 'Cracked';
+    crackedCountEl.textContent = String(state.cracked);
+  }
 
   lockStatusTextEl.classList.remove(
     'is-error',
@@ -650,7 +866,9 @@ function renderStatus(statusOverride = null) {
     padlockEl.dataset.state = 'locked';
   }
 
-  stakesBadgeEl.hidden = !state.puzzle?.oneShot;
+  const showOneShotBadge =
+    state.view === 'freeplay' && Boolean(state.puzzle?.oneShot);
+  stakesBadgeEl.hidden = !showOneShotBadge;
 }
 
 function updateShackleGeometry(size) {
@@ -679,7 +897,74 @@ function formatLabel(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+function formatCountdownToMidnight() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const diffSec = Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
+  const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
+  const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+  const secs = String(diffSec % 60).padStart(2, '0');
+  return `Next vault in ${hrs}:${mins}:${secs}`;
+}
+
+function renderArchiveList() {
+  const archiveKeys = getArchiveDateKeys(state.todayKey);
+  archiveBtn.textContent = `Archive (${archiveKeys.length})`;
+
+  const dates = [state.todayKey, ...archiveKeys];
+  archiveListEl.innerHTML = '';
+
+  for (const dateKey of dates) {
+    const num = getVaultNumber(dateKey);
+    const sched = getScheduleForDate(dateKey);
+    const saved = state.dailyStore.entries[dateKey];
+    const isToday = dateKey === state.todayKey;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'archive-item';
+    btn.classList.toggle('is-selected', dateKey === state.dailyDateKey);
+
+    const title = document.createElement('span');
+    title.className = 'archive-item-title';
+    title.textContent = `#${num} · ${sched.day}${isToday ? ' (Today)' : ` · ${dateKey.slice(5)}`}`;
+
+    const status = document.createElement('span');
+    status.className = 'archive-item-status';
+    if (saved?.status === 'solved') {
+      const starPart = saved.stars ? ` · ${formatStars(saved.stars)}` : '';
+      status.textContent = `Solved · ${saved.score}${starPart}`;
+      status.classList.add('is-solved');
+    } else if (saved?.status === 'locked_out') {
+      const starPart = saved.stars ? ` · ${formatStars(saved.stars)}` : '';
+      status.textContent = `Lockdown${starPart}`;
+      status.classList.add('is-locked-out');
+    } else if (saved?.status === 'in_progress') {
+      status.textContent = `In progress · ${sched.title}`;
+    } else {
+      status.textContent = sched.title;
+    }
+
+    btn.append(title, status);
+    btn.addEventListener('click', () => {
+      dailyArchiveDrawerEl.hidden = true;
+      archiveBtn.classList.remove('is-active');
+      archiveBtn.setAttribute('aria-expanded', 'false');
+      loadDailyRound(dateKey);
+    });
+    archiveListEl.appendChild(btn);
+  }
+}
+
 function renderModeStats() {
+  if (state.view === 'daily') {
+    const best = state.dailyStore.bestScore > 0 ? String(state.dailyStore.bestScore) : '—';
+    modeStatsLabelEl.textContent = 'Daily Vault';
+    modeStatsMetricsEl.textContent =
+      `Solved: ${state.dailyStore.totalSolved} · Best score: ${best} · Max streak: ${state.dailyStore.maxStreak}`;
+    return;
+  }
+
   const modeStats = getModeStats(state.stats, state.size, state.mode, state.difficulty);
   const effectiveDiff = getEffectiveDifficulty(state.mode, state.difficulty);
   modeStatsLabelEl.textContent =
@@ -692,15 +977,90 @@ function renderModeStats() {
 }
 
 function renderControls() {
-  const effectiveDiff = getEffectiveDifficulty(state.mode, state.difficulty);
-  const isNightmare = isOneShotMode(effectiveDiff, state.mode);
-  const isUltimate = state.mode === 'ultimate';
+  const isDaily = state.view === 'daily';
 
-  vaultCardEl.dataset.stakes = isNightmare ? 'nightmare' : 'standard';
+  viewDailyBtn.classList.toggle('is-active', isDaily);
+  viewDailyBtn.setAttribute('aria-pressed', String(isDaily));
+  viewFreeplayBtn.classList.toggle('is-active', !isDaily);
+  viewFreeplayBtn.setAttribute('aria-pressed', String(!isDaily));
 
+  dailyHeaderEl.hidden = !isDaily;
+  dailySpecialtyStripEl.hidden = !isDaily;
+  dailyBonusWrapEl.hidden = !isDaily;
+  freeplayControlsEl.hidden = isDaily;
+  newCodeBtn.hidden = isDaily;
+  hintBtn.hidden = isDaily;
+  revealBtn.hidden = isDaily;
+
+  if (!isDaily) {
+    dailyArchiveDrawerEl.hidden = true;
+    archiveBtn.classList.remove('is-active');
+    archiveBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  const effectiveDiff = isDaily
+    ? state.dailyData?.schedule.difficulty ?? 'hard'
+    : getEffectiveDifficulty(state.mode, state.difficulty);
+  const activeMode = isDaily
+    ? state.dailyData?.schedule.mode ?? 'classic'
+    : state.mode;
+  const isNightmareStakes = isDaily
+    ? Boolean(state.puzzle?.hasLiar)
+    : isOneShotMode(effectiveDiff, activeMode);
+
+  vaultCardEl.dataset.stakes = isNightmareStakes ? 'nightmare' : 'standard';
   vaultMainEl.classList.toggle('is-four-digit', state.size === 4);
   updateShackleGeometry(state.size);
 
+  const finished = isRoundOver();
+
+  if (isDaily && state.dailyData) {
+    const { vaultNumber, schedule, rule, stars } = state.dailyData;
+    const isArchive = state.dailyDateKey !== state.todayKey;
+    dailyTitleEl.textContent = `Daily #${vaultNumber} · ${schedule.day} · ${schedule.title}`;
+    dailyArchiveTagEl.hidden = !isArchive;
+    dailyTimerEl.textContent = formatElapsed(state.elapsedSeconds);
+    dailyTimerEl.hidden = !state.settings.showTimer;
+
+    dailySpecialtyRuleEl.textContent = rule?.summary ?? schedule.shortRule;
+    const ratingHidden = state.settings.hideDailyRating && !finished;
+    dailyRatingBadgeEl.textContent = ratingHidden ? 'Rating hidden' : formatStars(stars);
+    dailyRatingBadgeEl.classList.toggle('is-hidden-rating', ratingHidden);
+    dailyRatingBadgeEl.setAttribute(
+      'aria-label',
+      ratingHidden ? 'Security rating hidden' : `Security rating ${stars} of 5 stars`
+    );
+    dailyRatingBadgeEl.title = ratingHidden
+      ? 'Hidden via Settings until round ends'
+      : `Security rating: ${stars} / 5`;
+
+    renderArchiveList();
+
+    if (state.bonusRevealed >= BONUS_CLUE_COSTS.length || finished) {
+      revealBonusBtn.disabled = true;
+      revealBonusBtn.textContent =
+        state.bonusRevealed >= BONUS_CLUE_COSTS.length
+          ? 'All 4 bonus clues revealed'
+          : `Bonus clues (${state.bonusRevealed}/4 used)`;
+    } else {
+      const nextNum = state.bonusRevealed + 1;
+      const nextCost = BONUS_CLUE_COSTS[state.bonusRevealed];
+      revealBonusBtn.disabled = false;
+      revealBonusBtn.textContent = `Reveal bonus clue (+${nextNum}/4 · -${nextCost} pts)`;
+    }
+
+    dailyResultCardEl.hidden = !finished;
+    if (finished) {
+      const tryLabel = `${state.attempts} ${state.attempts === 1 ? 'try' : 'tries'}`;
+      dailyResultScoreEl.textContent = `${state.dailyScore} / 1000`;
+      dailyResultMetaEl.textContent = `${state.dailyRank} · ${formatStars(stars)} · ${tryLabel} · ${formatElapsed(state.elapsedSeconds)}`;
+      dailyCountdownEl.textContent = formatCountdownToMidnight();
+    }
+  } else {
+    dailyResultCardEl.hidden = true;
+  }
+
+  const isUltimate = state.mode === 'ultimate';
   for (const btn of modeButtons) {
     const isSelected = btn.dataset.mode === state.mode;
     btn.classList.toggle('is-active', isSelected);
@@ -709,19 +1069,17 @@ function renderControls() {
 
   size3Btn.classList.toggle('is-active', state.size === 3);
   size3Btn.setAttribute('aria-pressed', String(state.size === 3));
-
   size4Btn.classList.toggle('is-active', state.size === 4);
   size4Btn.setAttribute('aria-pressed', String(state.size === 4));
 
   for (const btn of difficultyButtons) {
     const diff = btn.dataset.difficulty;
-    const isSelected = diff === effectiveDiff;
+    const isSelected = diff === getEffectiveDifficulty(state.mode, state.difficulty);
     btn.disabled = isUltimate && diff !== 'nightmare';
     btn.classList.toggle('is-active', isSelected);
     btn.setAttribute('aria-pressed', String(isSelected));
   }
 
-  const finished = isRoundOver();
   unlockBtn.disabled = finished;
   unlockBtn.classList.toggle('is-unlocked', state.unlocked);
   unlockBtn.classList.toggle('is-confirm', !finished && state.confirmUnlock);
@@ -736,30 +1094,103 @@ function renderControls() {
           ? 'Confirm final guess?'
           : 'Unlock';
 
-  const maxHints = getMaxHints(effectiveDiff, state.mode);
-  const hintsRemaining = Math.max(0, maxHints - state.hintsUsed);
-  if (maxHints === 0) {
-    hintBtn.textContent = isNightmare
-      ? 'No hints (1 shot)'
-      : `No hints (${formatLabel(effectiveDiff)})`;
-    hintBtn.disabled = true;
-  } else {
-    hintBtn.textContent = `Hint (${hintsRemaining} left)`;
-    hintBtn.disabled =
-      finished ||
-      hintsRemaining === 0 ||
-      state.revealedIndices.size >= state.size;
+  if (!isDaily) {
+    const fpDiff = getEffectiveDifficulty(state.mode, state.difficulty);
+    const maxHints = getMaxHints(fpDiff, state.mode);
+    const hintsRemaining = Math.max(0, maxHints - state.hintsUsed);
+    if (maxHints === 0) {
+      hintBtn.textContent = isNightmareStakes
+        ? 'No hints (1 shot)'
+        : `No hints (${formatLabel(fpDiff)})`;
+      hintBtn.disabled = true;
+    } else {
+      hintBtn.textContent = `Hint (${hintsRemaining} left)`;
+      hintBtn.disabled =
+        finished ||
+        hintsRemaining === 0 ||
+        state.revealedIndices.size >= state.size;
+    }
+
+    revealBtn.disabled = finished;
+    revealBtn.classList.toggle('is-confirm', !finished && state.confirmReveal);
+    revealBtn.textContent = !finished && state.confirmReveal ? 'Confirm reveal?' : 'Reveal code';
   }
 
-  revealBtn.disabled = finished;
-  revealBtn.classList.toggle('is-confirm', !finished && state.confirmReveal);
-  revealBtn.textContent = !finished && state.confirmReveal ? 'Confirm reveal?' : 'Reveal code';
-
-  const muted = isMuted();
-  soundBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
-  soundBtn.setAttribute('aria-pressed', String(!muted));
-
   renderModeStats();
+}
+
+function resetPadlockVisualState() {
+  padlockEl.classList.remove(
+    'is-unlocked',
+    'is-revealed',
+    'is-locked-out',
+    'is-error',
+    'is-shaking'
+  );
+}
+
+function loadDailyRound(dateKey = state.dailyDateKey) {
+  if (state.errorTimeoutId) {
+    clearTimeout(state.errorTimeoutId);
+    state.errorTimeoutId = null;
+  }
+
+  state.view = 'daily';
+  state.dailyDateKey = dateKey;
+  state.dailyData = getCachedDailyPuzzle(dateKey);
+  state.puzzle = state.dailyData.puzzle;
+  state.size = 4;
+
+  const saved = state.dailyStore.entries[dateKey];
+  state.bonusRevealed = Number.isFinite(saved?.bonusRevealed) ? saved.bonusRevealed : 0;
+  state.attempts = Number.isFinite(saved?.attempts) ? saved.attempts : 0;
+  state.wrongAttempts = Number.isFinite(saved?.wrongAttempts) ? saved.wrongAttempts : 0;
+  state.elapsedSeconds = Number.isFinite(saved?.elapsedSeconds) ? saved.elapsedSeconds : 0;
+  state.unlocked = saved?.status === 'solved';
+  state.lockedOut = saved?.status === 'locked_out';
+  state.revealed = false;
+  state.confirmUnlock = false;
+  state.confirmReveal = false;
+  state.hintsUsed = 0;
+  state.dailyScore = Number.isFinite(saved?.score) ? saved.score : 0;
+  state.dailyRank = typeof saved?.rank === 'string' ? saved.rank : '';
+
+  state.digits =
+    Array.isArray(saved?.digits) && saved.digits.length === 4
+      ? saved.digits.slice()
+      : new Array(4).fill(0);
+  state.testedAttempts = Array.isArray(saved?.testedAttempts)
+    ? saved.testedAttempts.map((e) => ({
+        digits: e.digits.slice(),
+        feedback: e.feedback,
+      }))
+    : [];
+  state.digitMarks = new Map(Array.isArray(saved?.digitMarks) ? saved.digitMarks : []);
+  state.slotMarks = new Map(Array.isArray(saved?.slotMarks) ? saved.slotMarks : []);
+  state.suspectedLiars = new Set(Array.isArray(saved?.suspectedLiars) ? saved.suspectedLiars : []);
+  state.revealedIndices = new Set();
+  state.duplicateIndices = new Set();
+
+  resetPadlockVisualState();
+  if (state.unlocked) {
+    padlockEl.classList.add('is-unlocked');
+    hintBannerEl.hidden = true;
+    hintBannerEl.textContent = '';
+  } else if (state.lockedOut) {
+    padlockEl.classList.add('is-locked-out');
+    hintBannerEl.hidden = false;
+    hintBannerEl.textContent = `Vault Lockdown — secret was ${state.puzzle.secret.join('')}.`;
+  } else {
+    hintBannerEl.hidden = true;
+    hintBannerEl.textContent = '';
+  }
+
+  syncDials();
+  buildClues();
+  syncScratchpad();
+  renderAttemptsLog();
+  renderStatus();
+  renderControls();
 }
 
 function startNewPuzzle(
@@ -772,6 +1203,7 @@ function startNewPuzzle(
     state.errorTimeoutId = null;
   }
 
+  state.view = 'freeplay';
   state.size = size;
   state.mode = mode;
   state.difficulty = difficulty;
@@ -793,13 +1225,7 @@ function startNewPuzzle(
   state.revealedIndices.clear();
   state.duplicateIndices.clear();
 
-  padlockEl.classList.remove(
-    'is-unlocked',
-    'is-revealed',
-    'is-locked-out',
-    'is-error',
-    'is-shaking'
-  );
+  resetPadlockVisualState();
   padlockEl.dataset.state = 'locked';
   hintBannerEl.hidden = true;
   hintBannerEl.textContent = '';
@@ -812,8 +1238,61 @@ function startNewPuzzle(
   renderControls();
 }
 
+function switchToFreeplay() {
+  if (state.view === 'freeplay') return;
+  persistDailyProgress();
+  if (state.freeplaySnapshot) {
+    const snap = state.freeplaySnapshot;
+    state.view = 'freeplay';
+    state.size = snap.size;
+    state.mode = snap.mode;
+    state.difficulty = snap.difficulty;
+    state.puzzle = snap.puzzle;
+    state.digits = snap.digits.slice();
+    state.attempts = snap.attempts;
+    state.unlocked = snap.unlocked;
+    state.revealed = snap.revealed;
+    state.lockedOut = snap.lockedOut;
+    state.confirmUnlock = false;
+    state.confirmReveal = false;
+    state.hintsUsed = snap.hintsUsed;
+    state.digitMarks = new Map(snap.digitMarks);
+    state.slotMarks = new Map(snap.slotMarks);
+    state.suspectedLiars = new Set(snap.suspectedLiars);
+    state.testedAttempts = snap.testedAttempts.map((e) => ({
+      digits: e.digits.slice(),
+      feedback: e.feedback,
+    }));
+    state.revealedIndices = new Set(snap.revealedIndices);
+    state.duplicateIndices = new Set();
+
+    resetPadlockVisualState();
+    if (state.unlocked) padlockEl.classList.add('is-unlocked');
+    if (state.revealed) padlockEl.classList.add('is-revealed');
+    if (state.lockedOut) padlockEl.classList.add('is-locked-out');
+    hintBannerEl.hidden = !snap.hintText;
+    hintBannerEl.textContent = snap.hintText;
+
+    syncDials();
+    buildClues();
+    syncScratchpad();
+    renderAttemptsLog();
+    renderStatus();
+    renderControls();
+    return;
+  }
+  startNewPuzzle(state.size, state.mode, state.difficulty);
+}
+
+function switchToDaily() {
+  if (state.view === 'daily') return;
+  saveFreeplaySnapshot();
+  loadDailyRound(state.dailyDateKey);
+}
+
 function triggerTransientFeedback(statusCode) {
   playError();
+  triggerHaptic([18, 35, 18]);
   padlockEl.classList.remove('is-shaking');
   void padlockEl.offsetWidth;
   padlockEl.classList.add('is-shaking', 'is-error');
@@ -835,7 +1314,118 @@ function triggerTransientFeedback(statusCode) {
   }, 1500);
 }
 
+function handleDailyUnlock() {
+  const step = evaluateDailyUnlockStep(
+    {
+      status: isRoundOver() ? 'solved' : 'in_progress',
+      digits: state.digits,
+      testedAttempts: state.testedAttempts,
+      attempts: state.attempts,
+    },
+    state.dailyData,
+    MAX_DAILY_ATTEMPTS
+  );
+
+  if (step.action === 'noop') return;
+  if (step.action === 'duplicate') {
+    state.duplicateIndices = step.duplicateIndices;
+    syncDials();
+    triggerTransientFeedback('duplicate');
+    return;
+  }
+  if (step.action === 'repeat') {
+    triggerTransientFeedback('repeat');
+    return;
+  }
+
+  state.attempts += 1;
+
+  if (step.action === 'win') {
+    state.unlocked = true;
+    const scored = computeDailyScore({
+      solved: true,
+      bonusRevealed: state.bonusRevealed,
+      wrongAttempts: state.wrongAttempts,
+    });
+    state.dailyScore = scored.score;
+    state.dailyRank = scored.rank;
+    state.dailyStore = recordDailyCompletion(
+      state.dailyStore,
+      state.dailyDateKey,
+      state.todayKey,
+      serializeCurrentDailyEntry()
+    );
+    saveDailyStore(storage, state.dailyStore);
+
+    if (state.errorTimeoutId) {
+      clearTimeout(state.errorTimeoutId);
+      state.errorTimeoutId = null;
+    }
+
+    state.duplicateIndices.clear();
+    padlockEl.classList.remove('is-error', 'is-shaking');
+    padlockEl.classList.add('is-unlocked');
+    playUnlock();
+    triggerHaptic([16, 40, 24]);
+
+    syncDials();
+    syncClues();
+    renderStatus();
+    renderControls();
+    return;
+  }
+
+  state.wrongAttempts += 1;
+  state.testedAttempts.unshift({
+    digits: state.digits.slice(),
+    feedback: 'Wrong',
+  });
+  renderAttemptsLog();
+
+  if (step.action === 'lockdown') {
+    if (state.errorTimeoutId) {
+      clearTimeout(state.errorTimeoutId);
+      state.errorTimeoutId = null;
+    }
+    state.lockedOut = true;
+    state.digits = state.puzzle.secret.slice();
+    state.duplicateIndices.clear();
+    state.dailyScore = 0;
+    state.dailyRank = 'Locked Out';
+    state.dailyStore = recordDailyCompletion(
+      state.dailyStore,
+      state.dailyDateKey,
+      state.todayKey,
+      serializeCurrentDailyEntry()
+    );
+    saveDailyStore(storage, state.dailyStore);
+
+    padlockEl.classList.remove('is-error', 'is-shaking');
+    void padlockEl.offsetWidth;
+    padlockEl.classList.add('is-locked-out', 'is-shaking');
+    playError();
+    triggerHaptic([30, 50, 30]);
+
+    hintBannerEl.hidden = false;
+    hintBannerEl.textContent = `Vault Lockdown — secret was ${state.puzzle.secret.join('')}.`;
+
+    syncDials();
+    syncClues();
+    renderStatus();
+    renderControls();
+    return;
+  }
+
+  persistDailyProgress();
+  triggerTransientFeedback('error');
+}
+
 function handleUnlock() {
+  if (state.view === 'daily') {
+    handleDailyUnlock();
+    return;
+  }
+
   if (state.confirmReveal) {
     state.confirmReveal = false;
   }
@@ -892,6 +1482,7 @@ function handleUnlock() {
     padlockEl.classList.remove('is-error', 'is-shaking');
     padlockEl.classList.add('is-unlocked');
     playUnlock();
+    triggerHaptic([16, 40, 24]);
 
     syncDials();
     syncClues();
@@ -927,6 +1518,7 @@ function handleUnlock() {
     void padlockEl.offsetWidth;
     padlockEl.classList.add('is-locked-out', 'is-shaking');
     playError();
+    triggerHaptic([30, 50, 30]);
 
     hintBannerEl.hidden = false;
     hintBannerEl.textContent = `Vault Lockdown — secret was ${state.puzzle.secret.join('')}. Click "New code" to try again.`;
@@ -941,7 +1533,33 @@ function handleUnlock() {
   triggerTransientFeedback('error');
 }
 
+function handleRevealBonusClue() {
+  if (
+    state.view !== 'daily' ||
+    isRoundOver() ||
+    !state.dailyData ||
+    state.bonusRevealed >= BONUS_CLUE_COSTS.length
+  ) {
+    return;
+  }
+
+  const nextClue = state.dailyData.bonusClues[state.bonusRevealed];
+  if (!nextClue) return;
+
+  const row = createClueRowElement(nextClue, -1 - state.bonusRevealed, true);
+  dailyBonusListEl.appendChild(row.li);
+  clueRows.push(row);
+  state.bonusRevealed += 1;
+
+  playTick();
+  triggerHaptic(10);
+  syncClues();
+  renderControls();
+  persistDailyProgress();
+}
+
 function handleHint() {
+  if (state.view !== 'freeplay') return;
   const effectiveDiff = getEffectiveDifficulty(state.mode, state.difficulty);
   const maxHints = getMaxHints(effectiveDiff, state.mode);
   if (isRoundOver() || state.hintsUsed >= maxHints) return;
@@ -976,6 +1594,7 @@ function handleHint() {
   }
 
   playTick();
+  triggerHaptic(10);
 
   hintBannerEl.hidden = false;
   hintBannerEl.textContent = `Hint ${state.hintsUsed}/${maxHints}: Digit ${hint.index + 1} is ${hint.digit} (locked).`;
@@ -985,7 +1604,7 @@ function handleHint() {
 }
 
 function handleReveal() {
-  if (isRoundOver()) return;
+  if (state.view !== 'freeplay' || isRoundOver()) return;
   state.confirmUnlock = false;
 
   if (!state.confirmReveal) {
@@ -1023,7 +1642,109 @@ function handleReveal() {
   renderControls();
 }
 
-// Wire button listeners
+function setScratchpadOpen(open) {
+  scratchpadDrawerEl.hidden = !open;
+  scratchpadBtn.classList.toggle('is-active', open);
+  scratchpadBtn.setAttribute('aria-expanded', String(open));
+}
+
+function openRulesModal() {
+  clearPendingConfirmations();
+  rulesModalEl.hidden = false;
+  document.body.classList.add('is-modal-open');
+  rulesToggleBtn.classList.add('is-active');
+  rulesToggleBtn.setAttribute('aria-expanded', 'true');
+  rulesCloseBtn.focus();
+}
+
+function closeRulesModal({ restoreFocus = true } = {}) {
+  if (rulesModalEl.hidden) return;
+  rulesModalEl.hidden = true;
+  document.body.classList.remove('is-modal-open');
+  rulesToggleBtn.classList.remove('is-active');
+  rulesToggleBtn.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) {
+    rulesToggleBtn.focus();
+  }
+}
+
+function isSettingsOpen() {
+  return settingsModalEl.open || settingsModalEl.hasAttribute('open');
+}
+
+function setSettingsStatus(message, isError = false) {
+  settingsStatusEl.hidden = !message;
+  settingsStatusEl.textContent = message;
+  settingsStatusEl.classList.toggle('is-error', isError);
+}
+
+function openSettingsModal() {
+  clearPendingConfirmations();
+  state.confirmReset = false;
+  resetDataBtn.textContent = 'Reset all progress';
+  resetDataBtn.classList.remove('is-confirm');
+  setSettingsStatus('');
+  applySettings();
+  if (typeof settingsModalEl.showModal === 'function') {
+    settingsModalEl.showModal();
+  } else {
+    settingsModalEl.setAttribute('open', '');
+  }
+}
+
+function closeSettingsModal() {
+  state.confirmReset = false;
+  if (typeof settingsModalEl.close === 'function' && settingsModalEl.open) {
+    settingsModalEl.close();
+  } else {
+    settingsModalEl.removeAttribute('open');
+  }
+}
+
+// Wire listeners
+viewDailyBtn.addEventListener('click', switchToDaily);
+viewFreeplayBtn.addEventListener('click', switchToFreeplay);
+dailyFreeplayBtn.addEventListener('click', switchToFreeplay);
+
+archiveBtn.addEventListener('click', () => {
+  const open = dailyArchiveDrawerEl.hidden;
+  dailyArchiveDrawerEl.hidden = !open;
+  archiveBtn.classList.toggle('is-active', open);
+  archiveBtn.setAttribute('aria-expanded', String(open));
+});
+
+revealBonusBtn.addEventListener('click', handleRevealBonusClue);
+
+dailyShareBtn.addEventListener('click', async () => {
+  if (!state.dailyData) return;
+  const text = formatShareText({
+    vaultNumber: state.dailyData.vaultNumber,
+    schedule: state.dailyData.schedule,
+    stars: state.dailyData.stars,
+    score: state.dailyScore,
+    rank: state.dailyRank,
+    bonusRevealed: state.bonusRevealed,
+    attempts: state.attempts,
+    solved: state.unlocked,
+    elapsedSeconds: state.elapsedSeconds,
+    streak: state.dailyStore.streak,
+    isArchive: state.dailyDateKey !== state.todayKey,
+  });
+
+  try {
+    await navigator.clipboard?.writeText(text);
+    dailyShareBtn.textContent = 'Copied';
+  } catch {
+    dailyShareBtn.textContent = 'Copy failed';
+  }
+
+  if (shareCopyTimeoutId) clearTimeout(shareCopyTimeoutId);
+  shareCopyTimeoutId = setTimeout(() => {
+    dailyShareBtn.textContent = 'Copy result';
+    shareCopyTimeoutId = null;
+  }, 1600);
+});
+
 for (const btn of modeButtons) {
   btn.addEventListener('click', () => {
     const nextMode = btn.dataset.mode;
@@ -1070,10 +1791,7 @@ newCodeBtn.addEventListener('click', () =>
 );
 scratchpadBtn.addEventListener('click', () => {
   clearPendingConfirmations();
-  const isHidden = scratchpadDrawerEl.hidden;
-  scratchpadDrawerEl.hidden = !isHidden;
-  scratchpadBtn.classList.toggle('is-active', isHidden);
-  scratchpadBtn.setAttribute('aria-expanded', String(isHidden));
+  setScratchpadOpen(scratchpadDrawerEl.hidden);
 });
 clearNotesBtn.addEventListener('click', () => {
   clearPendingConfirmations();
@@ -1082,21 +1800,173 @@ clearNotesBtn.addEventListener('click', () => {
   state.suspectedLiars.clear();
   syncClues();
   syncScratchpad();
+  persistDailyProgress();
 });
 hintBtn.addEventListener('click', handleHint);
 revealBtn.addEventListener('click', handleReveal);
 
-soundBtn.addEventListener('click', () => {
-  setMuted(!isMuted());
-  renderControls();
-});
-
 rulesToggleBtn.addEventListener('click', () => {
-  const isHidden = howToPlayEl.hidden;
-  howToPlayEl.hidden = !isHidden;
-  rulesToggleBtn.setAttribute('aria-expanded', String(isHidden));
+  if (rulesModalEl.hidden) {
+    openRulesModal();
+  } else {
+    closeRulesModal();
+  }
+});
+rulesCloseBtn.addEventListener('click', () => closeRulesModal());
+rulesModalEl.addEventListener('click', (e) => {
+  if (e.target === rulesModalEl) closeRulesModal();
 });
 
-// Initialize theme & game with persisted size, mode & difficulty
+document.addEventListener('keydown', (e) => {
+  if (rulesModalEl.hidden) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeRulesModal();
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    rulesCloseBtn.focus();
+  }
+});
+
+settingsBtn.addEventListener('click', openSettingsModal);
+settingsCloseBtn.addEventListener('click', closeSettingsModal);
+settingsModalEl.addEventListener('click', (e) => {
+  if (e.target === settingsModalEl) closeSettingsModal();
+});
+
+settingSoundEl.addEventListener('change', () => {
+  setMuted(!settingSoundEl.checked);
+  if (settingSoundEl.checked) playTick();
+});
+
+const bindSettingCheckbox = (el, key, onToggle) => {
+  el.addEventListener('change', () => {
+    state.settings = { ...state.settings, [key]: el.checked };
+    saveSettings(storage, state.settings);
+    applySettings();
+    if (onToggle) onToggle();
+  });
+};
+
+bindSettingCheckbox(settingTimerEl, 'showTimer');
+bindSettingCheckbox(settingHideRatingEl, 'hideDailyRating', () => {
+  if (state.view === 'daily') renderControls();
+});
+bindSettingCheckbox(settingHapticsEl, 'haptics');
+bindSettingCheckbox(settingReducedMotionEl, 'reducedMotion');
+bindSettingCheckbox(settingAutoAdvanceEl, 'autoAdvance');
+
+exportSaveBtn.addEventListener('click', async () => {
+  persistDailyProgress();
+  const code = exportSaveCode(storage);
+  saveCodeInputEl.value = code;
+  saveCodeInputEl.focus();
+  saveCodeInputEl.select();
+  try {
+    await navigator.clipboard?.writeText(code);
+    setSettingsStatus('Save code copied to clipboard.');
+  } catch {
+    setSettingsStatus('Save code generated above — copy it manually.');
+  }
+});
+
+importSaveBtn.addEventListener('click', () => {
+  const res = importSaveCode(storage, saveCodeInputEl.value);
+  if (!res.ok) {
+    setSettingsStatus(res.error, true);
+    return;
+  }
+
+  const prefs = loadPrefs(storage);
+  state.size = prefs.size;
+  state.mode = prefs.mode;
+  state.difficulty = prefs.difficulty;
+  state.cracked = loadCrackedCount(storage);
+  state.stats = loadStats(storage);
+  state.dailyStore = loadDailyStore(storage);
+  state.settings = loadSettings(storage);
+  state.freeplaySnapshot = null;
+
+  applySettings();
+  if (state.view === 'daily') {
+    loadDailyRound(state.dailyDateKey);
+  } else {
+    startNewPuzzle(state.size, state.mode, state.difficulty);
+  }
+  setSettingsStatus('Save data imported successfully.');
+});
+
+resetDataBtn.addEventListener('click', () => {
+  if (!state.confirmReset) {
+    state.confirmReset = true;
+    resetDataBtn.textContent = 'Confirm reset?';
+    resetDataBtn.classList.add('is-confirm');
+    return;
+  }
+
+  resetAllData(storage);
+  state.confirmReset = false;
+  resetDataBtn.textContent = 'Reset all progress';
+  resetDataBtn.classList.remove('is-confirm');
+
+  state.cracked = 0;
+  state.stats = {};
+  state.dailyStore = loadDailyStore(storage);
+  state.settings = loadSettings(storage);
+  state.size = 3;
+  state.mode = 'classic';
+  state.difficulty = 'medium';
+  state.freeplaySnapshot = null;
+  saveCodeInputEl.value = '';
+
+  applySettings();
+  if (state.view === 'daily') {
+    loadDailyRound(state.todayKey);
+  } else {
+    startNewPuzzle(3, 'classic', 'medium');
+  }
+  setSettingsStatus('All saved progress has been cleared.');
+});
+
+// Daily timer & midnight countdown ticker
+setInterval(() => {
+  if (state.view !== 'daily') return;
+
+  const currentDayKey = formatLocalDateKey();
+  if (currentDayKey !== state.todayKey) {
+    state.todayKey = currentDayKey;
+    if (isRoundOver() || (state.attempts === 0 && state.bonusRevealed === 0)) {
+      loadDailyRound(currentDayKey);
+      return;
+    }
+    renderControls();
+  }
+
+  if (isRoundOver()) {
+    dailyCountdownEl.textContent = formatCountdownToMidnight();
+    return;
+  }
+
+  if (
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'visible' &&
+    rulesModalEl.hidden &&
+    !isSettingsOpen()
+  ) {
+    state.elapsedSeconds += 1;
+    dailyTimerEl.textContent = formatElapsed(state.elapsedSeconds);
+    if (state.elapsedSeconds % 5 === 0) {
+      persistDailyProgress();
+    }
+  }
+}, 1000);
+
+// Initialize theme, settings, desktop scratchpad visibility, and land on Today's Daily Vault
+const desktopSidePanelQuery =
+  typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(min-width: 980px)')
+    : null;
+setScratchpadOpen(Boolean(desktopSidePanelQuery?.matches));
 applyTheme(state.theme);
-startNewPuzzle(state.size, state.mode, state.difficulty);
+applySettings();
+loadDailyRound(state.todayKey);
