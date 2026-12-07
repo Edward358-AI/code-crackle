@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DIFFICULTIES,
   evaluateGuess,
   findSolutions,
   formatClueFeedback,
   generatePuzzle,
   getAllCodes,
   getHint,
+  MAX_HINTS_PER_CODE,
 } from '../src/puzzle.js';
 
 test('getAllCodes returns expected permutation counts for 3 and 4 digits', () => {
@@ -45,11 +47,12 @@ test('formatClueFeedback formats feedback strings cleanly', () => {
   assert.equal(formatClueFeedback({ placed: 0, wrongPos: 2 }), '0 placed, 2 wrong pos');
 });
 
-function assertValidPuzzleBatch(length, count, minClues, maxClues) {
+function assertValidPuzzleBatch(length, difficulty, count, minClues, maxClues) {
   for (let i = 0; i < count; i++) {
-    const puzzle = generatePuzzle(length);
+    const puzzle = generatePuzzle(length, difficulty);
 
     assert.equal(puzzle.length, length);
+    assert.equal(puzzle.difficulty, difficulty);
     assert.equal(puzzle.secret.length, length);
     assert.equal(new Set(puzzle.secret).size, length, 'secret must have distinct digits');
     for (const d of puzzle.secret) {
@@ -70,6 +73,27 @@ function assertValidPuzzleBatch(length, count, minClues, maxClues) {
       assert.equal(clue.wrongPos, expected.wrongPos);
     }
 
+    if (difficulty === 'easy') {
+      assert.ok(
+        puzzle.clues.some((c) => c.placed === 0 && c.wrongPos === 0),
+        'easy puzzles must include a None right clue'
+      );
+      assert.ok(
+        puzzle.clues.some((c) => c.placed >= 1),
+        'easy puzzles must include at least one placed digit clue'
+      );
+    } else if (difficulty === 'medium') {
+      for (const c of puzzle.clues) {
+        assert.notEqual(c.placed + c.wrongPos, length);
+      }
+    } else if (difficulty === 'hard') {
+      for (const c of puzzle.clues) {
+        assert.ok(c.placed > 0 || c.wrongPos > 0, 'hard puzzles must not include None right clues');
+        assert.ok(c.placed <= 1, 'hard puzzles must have at most 1 placed digit per clue');
+        assert.notEqual(c.placed + c.wrongPos, length);
+      }
+    }
+
     const solutions = findSolutions(puzzle.clues, length);
     assert.deepEqual(solutions, [puzzle.secret], 'puzzle must have a unique solution');
 
@@ -79,21 +103,37 @@ function assertValidPuzzleBatch(length, count, minClues, maxClues) {
       const altSolutions = findSolutions(without, length);
       assert.ok(
         altSolutions.length > 1,
-        `clue ${idx} was redundant for ${length}-digit puzzle`
+        `clue ${idx} was redundant for ${length}-digit ${difficulty} puzzle`
       );
     }
   }
 }
 
-test('generatePuzzle produces valid unique, non-redundant 3-digit puzzles', () => {
-  assertValidPuzzleBatch(3, 50, 3, 5);
+test('generatePuzzle produces valid unique, non-redundant medium 3-digit puzzles', () => {
+  assertValidPuzzleBatch(3, 'medium', 50, 3, 5);
 });
 
-test('generatePuzzle produces valid unique, non-redundant 4-digit puzzles', () => {
-  assertValidPuzzleBatch(4, 30, 4, 6);
+test('generatePuzzle produces valid unique, non-redundant medium 4-digit puzzles', () => {
+  assertValidPuzzleBatch(4, 'medium', 30, 4, 6);
 });
 
-test('getHint reveals mismatched positions first and returns null when all revealed', () => {
+test('generatePuzzle produces valid easy puzzles for 3 and 4 digits', () => {
+  assertValidPuzzleBatch(3, 'easy', 20, 3, 5);
+  assertValidPuzzleBatch(4, 'easy', 15, 4, 6);
+});
+
+test('generatePuzzle produces valid hard puzzles for 3 and 4 digits', () => {
+  assertValidPuzzleBatch(3, 'hard', 20, 3, 6);
+  assertValidPuzzleBatch(4, 'hard', 15, 4, 7);
+});
+
+test('generatePuzzle rejects invalid difficulty values', () => {
+  assert.deepEqual(DIFFICULTIES, ['easy', 'medium', 'hard']);
+  assert.throws(() => generatePuzzle(3, 'extreme'), /Unsupported difficulty/);
+});
+
+test('getHint reveals mismatched positions first and stops after MAX_HINTS_PER_CODE (2)', () => {
+  assert.equal(MAX_HINTS_PER_CODE, 2);
   const secret = [4, 2, 9];
   const guess = [4, 0, 0];
 
@@ -103,9 +143,6 @@ test('getHint reveals mismatched positions first and returns null when all revea
   const second = getHint(secret, [4, 2, 0], [1]);
   assert.deepEqual(second, { index: 2, digit: 9 });
 
-  const third = getHint(secret, [4, 2, 9], [1, 2]);
-  assert.deepEqual(third, { index: 0, digit: 4 });
-
-  const done = getHint(secret, [4, 2, 9], [0, 1, 2]);
-  assert.equal(done, null);
+  const capped = getHint(secret, [4, 2, 9], [1, 2]);
+  assert.equal(capped, null);
 });

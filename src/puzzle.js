@@ -1,3 +1,6 @@
+export const DIFFICULTIES = ['easy', 'medium', 'hard'];
+export const MAX_HINTS_PER_CODE = 2;
+
 const codeCache = new Map();
 
 /**
@@ -124,19 +127,96 @@ function pruneClues(clues, length) {
   return kept;
 }
 
+function getDifficultyConfig(length, difficulty) {
+  if (difficulty === 'easy') {
+    return {
+      anchorChance: 1,
+      minAccepted: length === 3 ? 3 : 4,
+      maxAccepted: length === 3 ? 5 : 6,
+      idealMin: length === 3 ? 3 : 4,
+      idealMax: length === 3 ? 4 : 5,
+      maxBeforePrune: 7,
+      isAllowedClue(fb, hasNoneRight) {
+        if (fb.placed === length) return false;
+        if (fb.placed + fb.wrongPos === length && fb.wrongPos > 0) return false;
+        if (hasNoneRight && fb.placed === 0 && fb.wrongPos === 0) return false;
+        return true;
+      },
+      cluePenalty(fb) {
+        let penalty = 0;
+        if (fb.placed === 0) penalty += 5000;
+        if (fb.wrongPos > 0) penalty += 100;
+        return penalty;
+      },
+      isValidFinal(clues) {
+        const hasNoneRight = clues.some((c) => c.placed === 0 && c.wrongPos === 0);
+        const hasPlaced = clues.some((c) => c.placed >= 1);
+        return hasNoneRight && hasPlaced;
+      },
+    };
+  }
+
+  if (difficulty === 'hard') {
+    return {
+      anchorChance: 0,
+      minAccepted: length === 3 ? 3 : 4,
+      maxAccepted: length === 3 ? 6 : 7,
+      idealMin: length === 3 ? 4 : 5,
+      idealMax: length === 3 ? 5 : 6,
+      maxBeforePrune: 8,
+      isAllowedClue(fb) {
+        if (fb.placed === 0 && fb.wrongPos === 0) return false;
+        if (fb.placed >= 2) return false;
+        if (fb.placed + fb.wrongPos === length) return false;
+        return true;
+      },
+      cluePenalty(fb, preferIntermediate) {
+        if (preferIntermediate && fb.placed === 1) return 300;
+        return 0;
+      },
+      isValidFinal(clues) {
+        return clues.every(
+          (c) => (c.placed > 0 || c.wrongPos > 0) && c.placed <= 1
+        );
+      },
+    };
+  }
+
+  // 'medium' (default)
+  return {
+    anchorChance: 0.85,
+    minAccepted: length === 3 ? 3 : 4,
+    maxAccepted: length === 3 ? 5 : 6,
+    idealMin: length === 3 ? 4 : 4,
+    idealMax: length === 3 ? 4 : 5,
+    maxBeforePrune: 7,
+    isAllowedClue(fb, hasNoneRight) {
+      if (fb.placed === length || fb.placed + fb.wrongPos === length) return false;
+      if (hasNoneRight && fb.placed === 0 && fb.wrongPos === 0) return false;
+      return true;
+    },
+    cluePenalty() {
+      return 0;
+    },
+    isValidFinal() {
+      return true;
+    },
+  };
+}
+
 /**
  * Generate a puzzle of length 3 or 4 with a guaranteed unique solution and non-redundant clues.
  */
-export function generatePuzzle(length = 3) {
+export function generatePuzzle(length = 3, difficulty = 'medium') {
   if (length !== 3 && length !== 4) {
     throw new Error(`Unsupported padlock length: ${length}. Expected 3 or 4.`);
   }
+  if (!DIFFICULTIES.includes(difficulty)) {
+    throw new Error(`Unsupported difficulty: ${difficulty}. Expected ${DIFFICULTIES.join(', ')}.`);
+  }
 
   const allCodes = getAllCodes(length);
-  const idealCount = length === 3 ? 4 : 5;
-  const minAccepted = length === 3 ? 3 : 4;
-  const maxAccepted = length === 3 ? 5 : 6;
-
+  const config = getDifficultyConfig(length, difficulty);
   let fallbackPuzzle = null;
 
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -148,8 +228,7 @@ export function generatePuzzle(length = 3) {
     let clues = [];
     let hasNoneRight = false;
 
-    // 85% chance of adding a "None right" anchor clue (narrows search space quickly).
-    if (Math.random() < 0.85) {
+    if (Math.random() < config.anchorChance) {
       const disjointDigits = [];
       for (let d = 0; d <= 9; d++) {
         if (!secretSet.has(d)) disjointDigits.push(d);
@@ -165,13 +244,13 @@ export function generatePuzzle(length = 3) {
       });
     }
 
-    while (remaining.length > 1 && clues.length < 7) {
+    while (remaining.length > 1 && clues.length < config.maxBeforePrune) {
       let bestCandidate = null;
       let bestFb = null;
       let bestScore = Infinity;
 
-      const sampleSize = 80;
-      const preferIntermediate = clues.length < idealCount - 1;
+      const sampleSize = remaining.length > 1500 ? 24 : remaining.length > 300 ? 50 : 80;
+      const preferIntermediate = clues.length < config.idealMin - 1;
       const targetRemaining = Math.max(2, Math.round(remaining.length * 0.25));
 
       for (let s = 0; s < sampleSize; s++) {
@@ -180,8 +259,7 @@ export function generatePuzzle(length = 3) {
         if (usedKeys.has(key)) continue;
 
         const fb = evaluateGuess(secret, candidate);
-        if (fb.placed === length || fb.placed + fb.wrongPos === length) continue;
-        if (hasNoneRight && fb.placed === 0 && fb.wrongPos === 0) continue;
+        if (!config.isAllowedClue(fb, hasNoneRight)) continue;
 
         let matchCount = 0;
         for (let r = 0; r < remaining.length; r++) {
@@ -193,20 +271,16 @@ export function generatePuzzle(length = 3) {
 
         if (matchCount === 0 || matchCount >= remaining.length) continue;
 
-        let score;
-        if (preferIntermediate) {
-          score = matchCount > 1
-            ? Math.abs(matchCount - targetRemaining)
-            : 10000 + matchCount;
-        } else {
-          score = matchCount === 1 ? 0 : matchCount;
-        }
+        const baseScore = preferIntermediate
+          ? (matchCount > 1 ? Math.abs(matchCount - targetRemaining) : 10000 + matchCount)
+          : (matchCount === 1 ? 0 : matchCount);
+        const score = baseScore + config.cluePenalty(fb, preferIntermediate);
 
         if (score < bestScore) {
           bestScore = score;
           bestCandidate = candidate;
           bestFb = fb;
-          if (!preferIntermediate && matchCount === 1) break;
+          if (!preferIntermediate && matchCount === 1 && score === 0) break;
         }
       }
 
@@ -218,8 +292,7 @@ export function generatePuzzle(length = 3) {
           if (usedKeys.has(key)) continue;
 
           const fb = evaluateGuess(secret, candidate);
-          if (fb.placed === length || fb.placed + fb.wrongPos === length) continue;
-          if (hasNoneRight && fb.placed === 0 && fb.wrongPos === 0) continue;
+          if (!config.isAllowedClue(fb, hasNoneRight)) continue;
 
           let matchCount = 0;
           for (let r = 0; r < remaining.length; r++) {
@@ -230,11 +303,12 @@ export function generatePuzzle(length = 3) {
           }
 
           if (matchCount > 0 && matchCount < remaining.length) {
-            if (matchCount < bestScore) {
-              bestScore = matchCount;
+            const score = matchCount + config.cluePenalty(fb, false);
+            if (score < bestScore) {
+              bestScore = score;
               bestCandidate = candidate;
               bestFb = fb;
-              if (matchCount === 1) break;
+              if (matchCount === 1 && score === 0) break;
             }
           }
         }
@@ -270,25 +344,25 @@ export function generatePuzzle(length = 3) {
     shuffleInPlace(nonZero);
     clues = [...nonZero, ...noneRight];
 
+    if (!config.isValidFinal(clues)) {
+      continue;
+    }
+
     const solutions = findSolutions(clues, length);
     if (solutions.length !== 1 || !codesEqual(solutions[0], secret)) {
       continue;
     }
 
-    const puzzle = { length, secret, clues };
-    if (!fallbackPuzzle && clues.length >= minAccepted && clues.length <= maxAccepted) {
+    const puzzle = { length, difficulty, secret, clues };
+    if (!fallbackPuzzle && clues.length >= config.minAccepted && clues.length <= config.maxAccepted) {
       fallbackPuzzle = puzzle;
     }
 
-    const strictMatch =
-      length === 3
-        ? clues.length === 4
-        : clues.length >= 4 && clues.length <= 5;
-
+    const strictMatch = clues.length >= config.idealMin && clues.length <= config.idealMax;
     if (attempt < 20 && strictMatch) {
       return puzzle;
     }
-    if (attempt >= 20 && clues.length >= minAccepted && clues.length <= maxAccepted) {
+    if (attempt >= 20 && clues.length >= config.minAccepted && clues.length <= config.maxAccepted) {
       return puzzle;
     }
   }
@@ -297,14 +371,18 @@ export function generatePuzzle(length = 3) {
     return fallbackPuzzle;
   }
 
-  throw new Error(`Failed to generate a valid ${length}-digit puzzle`);
+  throw new Error(`Failed to generate a valid ${length}-digit ${difficulty} puzzle`);
 }
 
 /**
  * Return the next helpful digit hint for an unrevealed position,
- * or null if all positions have been revealed.
+ * or null if all positions are revealed or the hint limit is reached.
  */
-export function getHint(secret, currentGuess, revealedIndices = []) {
+export function getHint(secret, currentGuess, revealedIndices = [], maxHints = MAX_HINTS_PER_CODE) {
+  if (revealedIndices.length >= maxHints) {
+    return null;
+  }
+
   const revealed = new Set(revealedIndices);
   const unrevealed = [];
 

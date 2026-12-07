@@ -123,6 +123,39 @@
           </div>
         </div>
 
+        <div class="difficulty-control">
+          <span class="control-label" id="difficulty-label">Difficulty</span>
+          <div class="difficulty-toggle" role="group" aria-labelledby="difficulty-label">
+            <button
+              type="button"
+              class="difficulty-option"
+              id="diff-easy-btn"
+              data-difficulty="easy"
+              aria-pressed="false"
+            >
+              Easy
+            </button>
+            <button
+              type="button"
+              class="difficulty-option is-active"
+              id="diff-medium-btn"
+              data-difficulty="medium"
+              aria-pressed="true"
+            >
+              Medium
+            </button>
+            <button
+              type="button"
+              class="difficulty-option"
+              id="diff-hard-btn"
+              data-difficulty="hard"
+              aria-pressed="false"
+            >
+              Hard
+            </button>
+          </div>
+        </div>
+
         <div class="action-row">
           <button type="button" class="btn btn-primary" id="unlock-btn">
             Unlock
@@ -138,7 +171,7 @@
     <footer class="utility-footer">
       <div class="utility-actions">
         <button type="button" class="utility-btn" id="hint-btn">
-          Hint
+          Hint (2 left)
         </button>
         <button type="button" class="utility-btn" id="sound-btn" aria-pressed="true">
           Sound: On
@@ -163,6 +196,8 @@
           <li><strong>Placed:</strong> Right digit in the exact right position.</li>
           <li><strong>Wrong pos:</strong> Right digit, but in a different position.</li>
           <li><strong>None right:</strong> None of those digits appear anywhere in the code.</li>
+          <li><strong>Difficulties:</strong> <em>Easy</em> includes direct placed clues and a "None right" anchor; <em>Medium</em> balances deduction; <em>Hard</em> omits "None right" clues and limits clues to at most 1 placed digit.</li>
+          <li><strong>Hints:</strong> You can use up to 2 hints per code to reveal a digit.</li>
           <li><strong>Controls:</strong> Click arrows, drag or scroll the dials, type 0–9 with arrow keys, and tap clue tiles to cross out ruled-out digits.</li>
         </ul>
       </section>

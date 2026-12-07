@@ -3,6 +3,7 @@ import {
   formatClueFeedback,
   generatePuzzle,
   getHint,
+  MAX_HINTS_PER_CODE,
 } from './puzzle.js';
 import {
   isMuted,
@@ -16,11 +17,13 @@ const CRACKED_STORAGE_KEY = 'crack-code-cracked';
 
 const state = {
   size: 3,
+  difficulty: 'medium',
   puzzle: null,
   digits: [0, 0, 0],
   attempts: 0,
   cracked: loadCrackedCount(),
   unlocked: false,
+  hintsUsed: 0,
   eliminatedDigits: new Set(),
   testedAttempts: [],
   revealedIndices: new Set(),
@@ -40,6 +43,11 @@ const attemptsCountEl = document.getElementById('attempts-count');
 const crackedCountEl = document.getElementById('cracked-count');
 const size3Btn = document.getElementById('size-3-btn');
 const size4Btn = document.getElementById('size-4-btn');
+const difficultyButtons = [
+  document.getElementById('diff-easy-btn'),
+  document.getElementById('diff-medium-btn'),
+  document.getElementById('diff-hard-btn'),
+];
 const unlockBtn = document.getElementById('unlock-btn');
 const newCodeBtn = document.getElementById('new-code-btn');
 const hintBtn = document.getElementById('hint-btn');
@@ -332,28 +340,41 @@ function renderControls() {
   size4Btn.classList.toggle('is-active', state.size === 4);
   size4Btn.setAttribute('aria-pressed', String(state.size === 4));
 
+  for (const btn of difficultyButtons) {
+    const isSelected = btn.dataset.difficulty === state.difficulty;
+    btn.classList.toggle('is-active', isSelected);
+    btn.setAttribute('aria-pressed', String(isSelected));
+  }
+
   unlockBtn.disabled = state.unlocked;
   unlockBtn.classList.toggle('is-unlocked', state.unlocked);
   unlockBtn.textContent = state.unlocked ? 'Unlocked' : 'Unlock';
 
-  hintBtn.disabled = state.unlocked || state.revealedIndices.size >= state.size;
+  const hintsRemaining = Math.max(0, MAX_HINTS_PER_CODE - state.hintsUsed);
+  hintBtn.textContent = `Hint (${hintsRemaining} left)`;
+  hintBtn.disabled =
+    state.unlocked ||
+    hintsRemaining === 0 ||
+    state.revealedIndices.size >= state.size;
 
   const muted = isMuted();
   soundBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
   soundBtn.setAttribute('aria-pressed', String(!muted));
 }
 
-function startNewPuzzle(size = state.size) {
+function startNewPuzzle(size = state.size, difficulty = state.difficulty) {
   if (state.errorTimeoutId) {
     clearTimeout(state.errorTimeoutId);
     state.errorTimeoutId = null;
   }
 
   state.size = size;
-  state.puzzle = generatePuzzle(size);
+  state.difficulty = difficulty;
+  state.puzzle = generatePuzzle(size, difficulty);
   state.digits = new Array(size).fill(0);
   state.attempts = 0;
   state.unlocked = false;
+  state.hintsUsed = 0;
   state.eliminatedDigits.clear();
   state.testedAttempts = [];
   state.revealedIndices.clear();
@@ -424,21 +445,23 @@ function handleUnlock() {
 }
 
 function handleHint() {
-  if (state.unlocked) return;
+  if (state.unlocked || state.hintsUsed >= MAX_HINTS_PER_CODE) return;
   const hint = getHint(
     state.puzzle.secret,
     state.digits,
-    [...state.revealedIndices]
+    [...state.revealedIndices],
+    MAX_HINTS_PER_CODE
   );
   if (!hint) return;
 
   state.digits[hint.index] = hint.digit;
   state.revealedIndices.add(hint.index);
+  state.hintsUsed += 1;
   state.rollingIndex = hint.index;
   playTick();
 
   hintBannerEl.hidden = false;
-  hintBannerEl.textContent = `Hint: Digit ${hint.index + 1} is ${hint.digit}.`;
+  hintBannerEl.textContent = `Hint ${state.hintsUsed}/${MAX_HINTS_PER_CODE}: Digit ${hint.index + 1} is ${hint.digit}.`;
 
   renderDials();
   renderControls();
@@ -446,15 +469,24 @@ function handleHint() {
 
 // Wire button listeners
 size3Btn.addEventListener('click', () => {
-  if (state.size !== 3) startNewPuzzle(3);
+  if (state.size !== 3) startNewPuzzle(3, state.difficulty);
 });
 
 size4Btn.addEventListener('click', () => {
-  if (state.size !== 4) startNewPuzzle(4);
+  if (state.size !== 4) startNewPuzzle(4, state.difficulty);
 });
 
+for (const btn of difficultyButtons) {
+  btn.addEventListener('click', () => {
+    const nextDifficulty = btn.dataset.difficulty;
+    if (nextDifficulty && state.difficulty !== nextDifficulty) {
+      startNewPuzzle(state.size, nextDifficulty);
+    }
+  });
+}
+
 unlockBtn.addEventListener('click', handleUnlock);
-newCodeBtn.addEventListener('click', () => startNewPuzzle(state.size));
+newCodeBtn.addEventListener('click', () => startNewPuzzle(state.size, state.difficulty));
 hintBtn.addEventListener('click', handleHint);
 
 soundBtn.addEventListener('click', () => {
