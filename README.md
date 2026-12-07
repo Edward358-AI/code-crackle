@@ -5,7 +5,7 @@ An interactive padlock code-cracking logic game built with vanilla HTML, CSS, an
 ## Features
 
 - **3-Digit & 4-Digit Modes:** Switch between classic 3-digit (720 combinations) and harder 4-digit (5,040 combinations) padlocks.
-- **Difficulty Levels:** Choose **Easy** (direct placed clues + a `None right` anchor), **Medium** (balanced positional deduction with occasional `None right` clues and no near-complete placed clues), or **Hard** (no `None right` clues and at most 1 placed digit per clue).
+- **Difficulty Levels:** Choose **Easy** (direct placed clues + a `None right` anchor), **Medium** (balanced positional deduction with occasional `None right` clues and no near-complete placed clues), or **Hard** (no `None right` clues, at most 1 placed digit per clue, and no digit-match feedback on wrong attempts).
 - **Guaranteed Unique Puzzles:** Every generated puzzle has a mathematically verified unique solution with non-redundant clues.
 - **Tactile Padlock Dials:** Spin the tumblers by clicking the arrows, dragging vertically, scrolling with a mouse wheel, or using keyboard controls (`ArrowUp`/`ArrowDown`, `ArrowLeft`/`ArrowRight`, `0`–`9`, `Enter`).
 - **Interactive Scratchpad:** Tap any digit tile in the clues list to cross out ruled-out numbers across all clues.

@@ -4,6 +4,7 @@ import {
   DIFFICULTIES,
   evaluateGuess,
   findSolutions,
+  formatAttemptFeedback,
   formatClueFeedback,
   generatePuzzle,
   getAllCodes,
@@ -45,6 +46,16 @@ test('formatClueFeedback formats feedback strings cleanly', () => {
   assert.equal(formatClueFeedback({ placed: 0, wrongPos: 0 }), 'None right');
   assert.equal(formatClueFeedback({ placed: 1, wrongPos: 0 }), '1 placed, 0 wrong pos');
   assert.equal(formatClueFeedback({ placed: 0, wrongPos: 2 }), '0 placed, 2 wrong pos');
+});
+
+test('formatAttemptFeedback hides digit-match details in hard mode only', () => {
+  assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 0 }, 'easy'), '1 placed, 0 wrong pos');
+  assert.equal(formatAttemptFeedback({ placed: 0, wrongPos: 0 }, 'medium'), 'None right');
+  assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 2 }, 'medium'), '1 placed, 2 wrong pos');
+
+  assert.equal(formatAttemptFeedback({ placed: 0, wrongPos: 0 }, 'hard'), 'Wrong');
+  assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 2 }, 'hard'), 'Wrong');
+  assert.equal(formatAttemptFeedback({ placed: 2, wrongPos: 0 }, 'hard'), 'Wrong');
 });
 
 function assertValidPuzzleBatch(length, difficulty, count, minClues, maxClues) {

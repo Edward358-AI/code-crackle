@@ -77,6 +77,17 @@ export function formatClueFeedback({ placed, wrongPos }) {
 }
 
 /**
+ * Format feedback for a wrong unlock attempt based on difficulty.
+ * In Hard mode, digit-match counts are hidden so players must solve from the clues.
+ */
+export function formatAttemptFeedback(result, difficulty = 'medium') {
+  if (difficulty === 'hard') {
+    return 'Wrong';
+  }
+  return formatClueFeedback(result);
+}
+
+/**
  * Find all distinct-digit codes of `length` that satisfy every clue.
  */
 export function findSolutions(clues, length) {

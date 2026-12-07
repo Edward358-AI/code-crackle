@@ -1,5 +1,6 @@
 import {
   evaluateGuess,
+  formatAttemptFeedback,
   formatClueFeedback,
   generatePuzzle,
   getHint,
@@ -451,7 +452,7 @@ function handleUnlock() {
   void padlockEl.offsetWidth;
   padlockEl.classList.add('is-shaking', 'is-error');
 
-  const feedbackText = formatClueFeedback(result);
+  const feedbackText = formatAttemptFeedback(result, state.difficulty);
   state.testedAttempts.unshift({
     digits: state.digits.slice(),
     feedback: feedbackText,
