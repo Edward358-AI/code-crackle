@@ -991,15 +991,17 @@ export function formatShareText({
   attempts = 0,
   solved = false,
   elapsedSeconds = 0,
+  includeTimer = true,
   streak = 0,
   isArchive = false,
 }) {
   const grid = BONUS_CLUE_COSTS.map((_, i) => (i < bonusRevealed ? '🟨' : '⬜')).join('');
   const tryLabel = `${attempts} ${attempts === 1 ? 'try' : 'tries'}`;
   const header = `Crack the Code Daily #${vaultNumber} · ${schedule.day} (${schedule.title} · ${formatStars(stars)})${isArchive ? ' [Archive]' : ''}`;
+  const timeSuffix = includeTimer ? ` · ${formatElapsed(elapsedSeconds)}` : '';
   const outcome = solved
-    ? `Score: ${score}/1000 (${rank}) · ${tryLabel} · ${formatElapsed(elapsedSeconds)}`
-    : `Vault Lockdown (0/1000) · ${tryLabel} · ${formatElapsed(elapsedSeconds)}`;
+    ? `Score: ${score}/1000 (${rank}) · ${tryLabel}${timeSuffix}`
+    : `Vault Lockdown (0/1000) · ${tryLabel}${timeSuffix}`;
 
   const lines = [header, outcome, `Bonus clues: ${grid} (${bonusRevealed}/4)`];
   if (!isArchive) {

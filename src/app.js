@@ -292,7 +292,7 @@ function applySettings() {
     : 'false';
   dailyTimerEl.hidden = !state.settings.showTimer;
   settingSoundEl.checked = !isMuted();
-  settingTimerEl.checked = state.settings.showTimer;
+  settingTimerEl.checked = !state.settings.showTimer;
   settingHideRatingEl.checked = state.settings.hideDailyRating;
   settingHapticsEl.checked = state.settings.haptics;
   settingReducedMotionEl.checked = state.settings.reducedMotion;
@@ -1374,7 +1374,11 @@ function renderControls() {
     if (finished) {
       const tryLabel = `${state.attempts} ${state.attempts === 1 ? 'try' : 'tries'}`;
       dailyResultScoreEl.textContent = `${state.dailyScore} / 1000`;
-      dailyResultMetaEl.textContent = `${state.dailyRank} · ${formatStars(stars)} · ${tryLabel} · ${formatElapsed(state.elapsedSeconds)}`;
+      const metaParts = [state.dailyRank, formatStars(stars), tryLabel];
+      if (state.settings.showTimer) {
+        metaParts.push(formatElapsed(state.elapsedSeconds));
+      }
+      dailyResultMetaEl.textContent = metaParts.join(' · ');
       dailyCountdownEl.textContent = formatCountdownToMidnight();
     }
   } else {
@@ -2121,6 +2125,7 @@ dailyShareBtn.addEventListener('click', async () => {
     attempts: state.attempts,
     solved: state.unlocked,
     elapsedSeconds: state.elapsedSeconds,
+    includeTimer: state.settings.showTimer,
     streak: state.dailyStore.streak,
     isArchive: state.dailyDateKey !== state.todayKey,
   });
@@ -2246,7 +2251,12 @@ const bindSettingCheckbox = (el, key, onToggle) => {
   });
 };
 
-bindSettingCheckbox(settingTimerEl, 'showTimer');
+settingTimerEl.addEventListener('change', () => {
+  state.settings = { ...state.settings, showTimer: !settingTimerEl.checked };
+  saveSettings(storage, state.settings);
+  applySettings();
+  if (state.view === 'daily') renderControls();
+});
 bindSettingCheckbox(settingHideRatingEl, 'hideDailyRating', () => {
   if (state.view === 'daily') renderControls();
 });

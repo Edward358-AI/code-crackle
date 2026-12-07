@@ -179,8 +179,26 @@ test('computeDailyScore, ranks, and spoiler-free formatShareText include stars c
   assert.match(text, /Daily #2/);
   assert.match(text, /★★★★☆/);
   assert.match(text, /900\/1000 \(Master\)/);
+  assert.match(text, /1:18/);
   assert.match(text, /🟨⬜⬜⬜ \(1\/4\)/);
   assert.match(text, /Streak: 3/);
+
+  const noTimerText = formatShareText({
+    vaultNumber: 2,
+    schedule: { day: 'Mon', title: 'Classic Vault' },
+    stars: 4,
+    score: 900,
+    rank: 'Master',
+    bonusRevealed: 1,
+    attempts: 2,
+    solved: true,
+    elapsedSeconds: 78,
+    includeTimer: false,
+    streak: 3,
+    isArchive: false,
+  });
+  assert.doesNotMatch(noTimerText, /1:18/);
+  assert.match(noTimerText, /900\/1000 \(Master\) · 2 tries$/m);
 });
 
 test('recordDailyCompletion updates live consecutive streak without letting archive runs alter streak', () => {
