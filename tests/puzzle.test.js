@@ -236,7 +236,6 @@ function assertStandardPuzzleBatch(length, difficulty, mode, count, minClues, ma
         assert.ok(puzzle.secret.every((d) => shownDigits.has(d)));
         assert.equal(puzzle.grade.tier, 1, 'classic easy puzzles must be Tier 1');
       }
-      assert.ok(puzzle.clues.some((c) => c.placed === 0 && c.wrongPos === 0));
       assert.ok(puzzle.clues.some((c) => c.placed >= 1));
       assert.ok(puzzle.clues.some((c) => c.wrongPos >= 1));
     } else if (difficulty === 'medium') {
@@ -538,4 +537,61 @@ test('analyzeClassicHardBoard and 30/45/25 Classic Hard profiles enforce interpl
   assert.ok(avgMs < 50, `expected 4-digit Classic Hard avg < 50ms, got ${avgMs.toFixed(2)}ms`);
   assert.ok(counts.interplay + counts.strict >= Math.floor(sampleSize * 0.55), `expected >= 55% interplay+strict, got ${JSON.stringify(counts)}`);
   assert.ok(counts.strict >= Math.floor(sampleSize * 0.10), `expected >= 10% strict, got ${JSON.stringify(counts)}`);
+});
+
+test('variety controls balance Easy anchors, Repeats secrets, Redacted secret hides, and 3d ambiguous liars', () => {
+  const rng = mulberry32(20261208);
+
+  // 1. Classic Easy includes both None-right anchor boards and anchorless Tier 1 boards
+  let easyWithNR = 0;
+  let easyWithoutNR = 0;
+  for (let i = 0; i < 25; i++) {
+    const p = generatePuzzle(3, 'easy', 'classic', { rng });
+    assert.equal(p.grade.tier, 1);
+    if (p.clues.some((c) => c.placed === 0 && c.wrongPos === 0)) easyWithNR++;
+    else easyWithoutNR++;
+  }
+  assert.ok(easyWithNR >= 5 && easyWithoutNR >= 3, `expected Easy anchor mix, got with=${easyWithNR} without=${easyWithoutNR}`);
+
+  // 2. Repeats Hard & 3d Ultimate surface >= 40% repeated-digit secrets while still keeping distinct secrets
+  for (const [mode, diff] of [['repeats', 'hard'], ['ultimate', 'nightmare']]) {
+    let repeatCount = 0;
+    let distinctCount = 0;
+    for (let i = 0; i < 25; i++) {
+      const p = generatePuzzle(3, diff, mode, { rng });
+      if (new Set(p.secret).size < 3) repeatCount++;
+      else distinctCount++;
+    }
+    assert.ok(repeatCount >= 10, `expected >= 40% repeated secrets for 3d ${mode} ${diff}, got ${repeatCount}/25`);
+    assert.ok(distinctCount >= 1, `expected >= 1 distinct secret for 3d ${mode} ${diff}`);
+  }
+
+  // 3. Redacted ? hides a secret digit >= 25% of redacted slots on Easy & Hard
+  for (const len of [3, 4]) {
+    for (const diff of ['easy', 'hard']) {
+      let totalSlots = 0;
+      let secretSlots = 0;
+      for (let i = 0; i < 20; i++) {
+        const p = generatePuzzle(len, diff, 'redacted', { rng });
+        for (const c of p.clues) {
+          if (c.redactedIndex !== null) {
+            totalSlots++;
+            if (p.secret.includes(c.digits[c.redactedIndex])) secretSlots++;
+          }
+        }
+      }
+      assert.ok(
+        secretSlots / totalSlots >= 0.25,
+        `expected >= 25% secret-hiding ? on ${len}d redacted ${diff}, got ${secretSlots}/${totalSlots}`
+      );
+    }
+  }
+
+  // 4. 3d Ultimate produces ambiguous liars regularly
+  let ambLiars = 0;
+  for (let i = 0; i < 30; i++) {
+    const p = generatePuzzle(3, 'nightmare', 'ultimate', { rng });
+    if (p.clues[p.liarIndex].ambiguous) ambLiars++;
+  }
+  assert.ok(ambLiars >= 3, `expected >= 3 ambiguous liars in 30 3d ultimate boards, got ${ambLiars}`);
 });
