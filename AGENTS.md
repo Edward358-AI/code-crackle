@@ -34,6 +34,7 @@ Engineering guide for agents working on **Crack the Code** (`code-crackle`).
 - **Header vs. Settings:** Keep the `Light | Dark | Auto` theme switcher (`#theme-btn`) in the header; reserve `<dialog id="settings-modal">` for behavioral toggles, `CTC1` export/import, and 2-click reset.
 - **Mobile (`<= 600px`):** Stack `.vault-main` (`minmax(0, 1fr)`) vertically for both 3-digit and 4-digit locks, use a `2×2` grid for `.utility-actions`, maintain `>= 44px` primary touch targets, `16px` mobile textarea font-size, `overflow-x: clip`, and `env(safe-area-inset-bottom)`.
 
-## 6. Verification Expectations
+## 6. Verification & Git Workflow
 - Always run `node --check src/app.js`, `npm test`, and `npm run build` before committing or pushing.
 - Any change to `src/daily.js` or solver rules in `src/puzzle.js` must also verify multi-week / 365-day uniqueness, rule conformance, zero back-to-back `5★` vaults, and `< 50 ms` average generation latency.
+- **Commit, Don't Push:** Commit verified changes locally once work is done, and wait for explicit user approval before running `git push`.
