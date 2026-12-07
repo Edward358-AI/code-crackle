@@ -161,7 +161,7 @@ function sanitizeMarkTuples(rawList, keyType) {
   for (const item of rawList) {
     if (!Array.isArray(item) || item.length !== 2) continue;
     const [k, v] = item;
-    if (v !== 'out' && v !== 'in') continue;
+    if (v !== 'out' && v !== 'in' && !(keyType === 'number' && v === 'in2')) continue;
     if (keyType === 'number' && Number.isInteger(k) && k >= 0 && k <= 9) {
       out.push([k, v]);
     } else if (keyType === 'string' && typeof k === 'string') {

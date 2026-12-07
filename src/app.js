@@ -528,27 +528,34 @@ function syncDials(rollingIndex = -1) {
   }
 }
 
-function cycleMark(map, key) {
+function cycleMark(map, key, allowIn2 = false) {
   const curr = map.get(key);
   if (!curr) {
     map.set(key, 'out');
   } else if (curr === 'out') {
     map.set(key, 'in');
+  } else if (curr === 'in' && allowIn2) {
+    map.set(key, 'in2');
   } else {
     map.delete(key);
   }
 }
 
-function applyMarkToButton(btn, mark, baseLabel) {
+function applyMarkToButton(btn, mark, baseLabel, allowIn2 = false) {
   btn.classList.toggle('is-out', mark === 'out');
-  btn.classList.toggle('is-in', mark === 'in');
+  btn.classList.toggle('is-in', mark === 'in' || mark === 'in2');
+  btn.classList.toggle('is-in2', mark === 'in2');
   btn.dataset.mark = mark ?? 'neutral';
   const suffix =
     mark === 'out'
       ? 'marked out (tap to mark in)'
       : mark === 'in'
-        ? 'marked in (tap to clear)'
-        : 'neutral (tap to mark out)';
+        ? allowIn2
+          ? 'marked in ×1 (tap to mark ×2)'
+          : 'marked in (tap to clear)'
+        : mark === 'in2'
+          ? 'marked in ×2 (tap to clear)'
+          : 'neutral (tap to mark out)';
   btn.setAttribute('aria-label', `${baseLabel}: ${suffix}`);
 }
 
@@ -580,7 +587,7 @@ function clearAllMarks() {
 
 function toggleDigitMark(digit) {
   clearPendingConfirmations();
-  cycleMark(state.digitMarks, digit);
+  cycleMark(state.digitMarks, digit, Boolean(state.puzzle?.allowRepeats));
   syncClues();
   syncScratchpad();
   persistDailyProgress();
@@ -694,6 +701,7 @@ function buildClues() {
 
 function syncClues() {
   const roundOver = isRoundOver();
+  const allowIn2 = Boolean(state.puzzle?.allowRepeats);
 
   for (const row of clueRows) {
     const { li, tiles, feedbackEl, liarBtn, clue, index, isBonus } = row;
@@ -721,6 +729,7 @@ function syncClues() {
       );
     }
 
+    const seenInRow = new Uint8Array(10);
     for (const tile of tiles) {
       const { btn, digit, isRedactedSlot } = tile;
       if (isRedactedSlot) {
@@ -732,13 +741,27 @@ function syncClues() {
         } else {
           btn.textContent = '?';
           btn.classList.add('is-redacted');
-          btn.classList.remove('is-unmasked', 'is-out', 'is-in');
+          btn.classList.remove('is-unmasked', 'is-out', 'is-in', 'is-in2');
           btn.disabled = true;
           btn.setAttribute('aria-label', 'Redacted digit');
           continue;
         }
       }
-      applyMarkToButton(btn, state.digitMarks.get(digit), `Digit ${digit}`);
+      const rawMark = state.digitMarks.get(digit);
+      const occ = ++seenInRow[digit];
+      const tileMark =
+        rawMark === 'out'
+          ? 'out'
+          : rawMark === 'in'
+            ? occ === 1
+              ? 'in'
+              : null
+            : rawMark === 'in2'
+              ? occ <= 2
+                ? 'in2'
+                : null
+              : null;
+      applyMarkToButton(btn, tileMark, `Digit ${digit}`, allowIn2);
     }
   }
 
@@ -798,11 +821,13 @@ function syncScratchpad() {
     buildScratchpadSlots(state.size);
   }
 
+  const allowIn2 = Boolean(state.puzzle?.allowRepeats);
   for (let d = 0; d <= 9; d++) {
     applyMarkToButton(
       scratchpadDigitButtons[d],
       state.digitMarks.get(d),
-      `Scratchpad digit ${d}`
+      `Scratchpad digit ${d}`,
+      allowIn2
     );
   }
 

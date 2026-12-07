@@ -246,7 +246,8 @@ test('settings persistence, Base64 save export/import, checksum rejection, and r
         status: 'in_progress',
         digits: [99, 'bad'],
         testedAttempts: [{ digits: null, feedback: 'Wrong' }, { digits: [1, 2, 3, 4], feedback: 'Wrong' }],
-        digitMarks: [[99, 'out'], [3, 'bad'], [2, 'in']],
+        digitMarks: [[99, 'out'], [3, 'bad'], [2, 'in'], [4, 'in2']],
+        slotMarks: [['0-4', 'in2'], ['1-5', 'in']],
       },
       '2026-12-05': 'corrupt',
     },
@@ -254,7 +255,8 @@ test('settings persistence, Base64 save export/import, checksum rejection, and r
   const sanitized = loadDailyStore(dest);
   assert.deepEqual(sanitized.entries['2026-12-07'].digits, [0, 0, 0, 0]);
   assert.equal(sanitized.entries['2026-12-07'].testedAttempts.length, 1);
-  assert.deepEqual(sanitized.entries['2026-12-07'].digitMarks, [[2, 'in']]);
+  assert.deepEqual(sanitized.entries['2026-12-07'].digitMarks, [[2, 'in'], [4, 'in2']]);
+  assert.deepEqual(sanitized.entries['2026-12-07'].slotMarks, [['1-5', 'in']]);
   assert.equal(sanitized.entries['2026-12-05'], undefined);
 
   // Importing a v1 save payload (no version field) drops v1 in_progress entries while keeping solved ones
