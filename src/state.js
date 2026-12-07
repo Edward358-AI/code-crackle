@@ -549,3 +549,116 @@ export function resetAllData(storage) {
   removeStorage(storage, DAILY_STORAGE_KEY);
   removeStorage(storage, SETTINGS_STORAGE_KEY);
 }
+
+/**
+ * Aggregate Daily Vault and Freeplay all-time stats from persisted state.
+ */
+export function summarizeAllTimeStats(dailyStore, freeplayStats, cracked, getScheduleForDate = null) {
+  const entries = dailyStore?.entries && typeof dailyStore.entries === 'object' ? dailyStore.entries : {};
+  let solved = 0;
+  let lockedOut = 0;
+  let scoreSum = 0;
+  let perfect = 0;
+  let attemptSum = 0;
+  let attemptCount = 0;
+  const specMap = new Map();
+
+  for (const [dateKey, entry] of Object.entries(entries)) {
+    if (!entry || (entry.status !== 'solved' && entry.status !== 'locked_out')) continue;
+    const isSolved = entry.status === 'solved';
+    if (isSolved) {
+      solved++;
+      const score = Number.isFinite(entry.score) ? entry.score : 0;
+      scoreSum += score;
+      if (score === 1000) perfect++;
+      if (Number.isFinite(entry.attempts) && entry.attempts > 0) {
+        attemptSum += entry.attempts;
+        attemptCount++;
+      }
+    } else {
+      lockedOut++;
+    }
+
+    if (typeof getScheduleForDate === 'function') {
+      const sched = getScheduleForDate(dateKey);
+      if (sched?.id) {
+        const cur = specMap.get(sched.id) ?? {
+          id: sched.id,
+          title: sched.title,
+          solved: 0,
+          lockedOut: 0,
+          bestScore: 0,
+        };
+        if (isSolved) {
+          cur.solved++;
+          const score = Number.isFinite(entry.score) ? entry.score : 0;
+          if (score > cur.bestScore) cur.bestScore = score;
+        } else {
+          cur.lockedOut++;
+        }
+        specMap.set(sched.id, cur);
+      }
+    }
+  }
+
+  const played = solved + lockedOut;
+  const bySpecialty = [...specMap.values()].sort(
+    (a, b) => b.solved - a.solved || a.title.localeCompare(b.title)
+  );
+
+  const rawStats = freeplayStats && typeof freeplayStats === 'object' ? freeplayStats : {};
+  const modes = [];
+  for (const [key, val] of Object.entries(rawStats)) {
+    if (!val || typeof val !== 'object' || !(val.cracked > 0)) continue;
+    const parts = key.split('-');
+    let size;
+    let mode;
+    let difficulty;
+    if (parts.length === 3) {
+      size = Number(parts[0]);
+      mode = parts[1];
+      difficulty = parts[2];
+    } else if (parts.length === 2) {
+      size = Number(parts[0]);
+      mode = 'classic';
+      difficulty = parts[1];
+      if (Object.prototype.hasOwnProperty.call(rawStats, `${size}-classic-${difficulty}`)) {
+        continue;
+      }
+    } else {
+      continue;
+    }
+    if (!Number.isFinite(size)) continue;
+    modes.push({
+      key: `${size}-${mode}-${difficulty}`,
+      size,
+      mode,
+      difficulty,
+      cracked: val.cracked,
+      cleanCracked: val.cleanCracked ?? 0,
+      bestAttempts: val.bestAttempts ?? null,
+      streak: val.streak ?? 0,
+    });
+  }
+  modes.sort((a, b) => b.cracked - a.cracked || b.size - a.size || a.mode.localeCompare(b.mode));
+
+  return {
+    daily: {
+      solved,
+      lockedOut,
+      played,
+      winRate: played > 0 ? Math.round((solved / played) * 100) : null,
+      streak: Number.isFinite(dailyStore?.streak) ? dailyStore.streak : 0,
+      maxStreak: Number.isFinite(dailyStore?.maxStreak) ? dailyStore.maxStreak : 0,
+      bestScore: Number.isFinite(dailyStore?.bestScore) ? dailyStore.bestScore : 0,
+      avgScore: solved > 0 ? Math.round(scoreSum / solved) : null,
+      perfect,
+      avgAttempts: attemptCount > 0 ? Number((attemptSum / attemptCount).toFixed(1)) : null,
+      bySpecialty,
+    },
+    freeplay: {
+      totalCracked: Number.isFinite(cracked) ? cracked : 0,
+      modes,
+    },
+  };
+}

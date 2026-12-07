@@ -117,8 +117,9 @@
               type="button"
               class="daily-archive-btn"
               id="archive-btn"
+              aria-haspopup="dialog"
               aria-expanded="false"
-              aria-controls="daily-archive-drawer"
+              aria-controls="archive-modal"
             >
               Archive (1)
             </button>
@@ -129,11 +130,6 @@
         <div class="daily-specialty-strip" id="daily-specialty-strip">
           <span class="daily-specialty-rule" id="daily-specialty-rule">Unique digits · Standard clues</span>
           <span class="daily-rating-badge" id="daily-rating-badge" aria-label="Security rating">★★★☆☆</span>
-        </div>
-
-        <!-- Daily Archive Drawer -->
-        <div class="daily-archive-drawer" id="daily-archive-drawer" hidden>
-          <div class="archive-list" id="archive-list"></div>
         </div>
 
         <div class="vault-main" id="vault-main">
@@ -412,7 +408,7 @@
           <div class="utility-actions">
             <button
               type="button"
-              class="utility-btn"
+              class="utility-btn utility-btn-wide"
               id="scratchpad-btn"
               aria-expanded="false"
               aria-controls="scratchpad-drawer"
@@ -424,6 +420,16 @@
             </button>
             <button type="button" class="utility-btn" id="reveal-btn" hidden>
               Reveal code
+            </button>
+            <button
+              type="button"
+              class="utility-btn"
+              id="stats-toggle-btn"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="stats-modal"
+            >
+              Stats
             </button>
             <button
               type="button"
@@ -535,6 +541,70 @@
           </li>
         </ul>
       </div>
+    </div>
+  </div>
+
+  <!-- Daily Archive Modal -->
+  <div class="modal-backdrop" id="archive-modal" hidden>
+    <div
+      class="modal-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="archive-modal-title"
+    >
+      <div class="modal-header">
+        <h2 id="archive-modal-title">Daily Archive</h2>
+        <button
+          type="button"
+          class="modal-close-btn"
+          id="archive-close-btn"
+          aria-label="Close daily archive"
+        >
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="archive-toolbar">
+          <div class="archive-month-bar" id="archive-month-bar" hidden>
+            <button type="button" class="archive-month-btn" id="archive-month-prev" aria-label="Previous month">&larr;</button>
+            <span class="archive-month-label" id="archive-month-label">Dec 2026</span>
+            <button type="button" class="archive-month-btn" id="archive-month-next" aria-label="Next month">&rarr;</button>
+          </div>
+          <div class="archive-filters" id="archive-filters" role="group" aria-label="Filter archive">
+            <button type="button" class="archive-filter-btn is-active" data-archive-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="archive-filter-btn" data-archive-filter="unplayed" aria-pressed="false">Unplayed</button>
+            <button type="button" class="archive-filter-btn" data-archive-filter="solved" aria-pressed="false">Solved</button>
+          </div>
+        </div>
+        <div class="archive-list" id="archive-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- All-Time Stats Modal -->
+  <div class="modal-backdrop" id="stats-modal" hidden>
+    <div
+      class="modal-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="stats-modal-title"
+    >
+      <div class="modal-header">
+        <h2 id="stats-modal-title">All-Time Stats</h2>
+        <button
+          type="button"
+          class="modal-close-btn"
+          id="stats-close-btn"
+          aria-label="Close stats"
+        >
+          <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="stats-modal-body"></div>
     </div>
   </div>
 

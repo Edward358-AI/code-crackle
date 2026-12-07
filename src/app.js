@@ -45,6 +45,7 @@ import {
   saveSettings,
   saveStats,
   saveTheme,
+  summarizeAllTimeStats,
   THEMES,
 } from './state.js';
 import {
@@ -72,6 +73,8 @@ const state = {
   dailyDateKey: formatLocalDateKey(),
   dailyData: null,
   dailyStore: loadDailyStore(storage),
+  archiveFilter: 'all',
+  archiveMonth: null,
   bonusRevealed: 0,
   wrongAttempts: 0,
   elapsedSeconds: 0,
@@ -147,7 +150,13 @@ const dailySpecialtyStripEl = document.getElementById('daily-specialty-strip');
 const dailySpecialtyRuleEl = document.getElementById('daily-specialty-rule');
 const dailyRatingBadgeEl = document.getElementById('daily-rating-badge');
 const archiveBtn = document.getElementById('archive-btn');
-const dailyArchiveDrawerEl = document.getElementById('daily-archive-drawer');
+const archiveModalEl = document.getElementById('archive-modal');
+const archiveCloseBtn = document.getElementById('archive-close-btn');
+const archiveMonthBarEl = document.getElementById('archive-month-bar');
+const archiveMonthPrevBtn = document.getElementById('archive-month-prev');
+const archiveMonthNextBtn = document.getElementById('archive-month-next');
+const archiveMonthLabelEl = document.getElementById('archive-month-label');
+const archiveFilterButtons = Array.from(document.querySelectorAll('[data-archive-filter]'));
 const archiveListEl = document.getElementById('archive-list');
 const dailyBonusWrapEl = document.getElementById('daily-bonus-wrap');
 const dailyBonusListEl = document.getElementById('daily-bonus-list');
@@ -184,6 +193,10 @@ const clearNotesBtn = document.getElementById('clear-notes-btn');
 const resetMarksBtn = document.getElementById('reset-marks-btn');
 const hintBtn = document.getElementById('hint-btn');
 const revealBtn = document.getElementById('reveal-btn');
+const statsToggleBtn = document.getElementById('stats-toggle-btn');
+const statsModalEl = document.getElementById('stats-modal');
+const statsCloseBtn = document.getElementById('stats-close-btn');
+const statsModalBodyEl = document.getElementById('stats-modal-body');
 const rulesToggleBtn = document.getElementById('rules-toggle-btn');
 const rulesModalEl = document.getElementById('rules-modal');
 const rulesCloseBtn = document.getElementById('rules-close-btn');
@@ -1030,14 +1043,67 @@ function formatCountdownToMidnight() {
   return `Next vault in ${hrs}:${mins}:${secs}`;
 }
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatMonthLabel(ym) {
+  const [y, m] = ym.split('-');
+  return `${MONTH_NAMES[Number(m) - 1] ?? m} ${y}`;
+}
+
+function getArchiveMonths(dates) {
+  const seen = new Set();
+  const months = [];
+  for (const d of dates) {
+    const ym = d.slice(0, 7);
+    if (!seen.has(ym)) {
+      seen.add(ym);
+      months.push(ym);
+    }
+  }
+  return months;
+}
+
 function renderArchiveList() {
   const archiveKeys = getArchiveDateKeys(state.todayKey);
   archiveBtn.textContent = `Archive (${archiveKeys.length})`;
 
   const dates = [state.todayKey, ...archiveKeys];
-  archiveListEl.innerHTML = '';
+  const months = getArchiveMonths(dates);
+  if (!state.archiveMonth || !months.includes(state.archiveMonth)) {
+    const preferred = state.dailyDateKey.slice(0, 7);
+    state.archiveMonth = months.includes(preferred) ? preferred : months[0];
+  }
 
-  for (const dateKey of dates) {
+  const monthIdx = months.indexOf(state.archiveMonth);
+  archiveMonthBarEl.hidden = months.length <= 1;
+  archiveMonthLabelEl.textContent = formatMonthLabel(state.archiveMonth);
+  archiveMonthPrevBtn.disabled = monthIdx >= months.length - 1;
+  archiveMonthNextBtn.disabled = monthIdx <= 0;
+
+  for (const btn of archiveFilterButtons) {
+    const active = btn.dataset.archiveFilter === state.archiveFilter;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+
+  const filtered = dates.filter((dateKey) => {
+    if (!dateKey.startsWith(state.archiveMonth)) return false;
+    const saved = state.dailyStore.entries[dateKey];
+    if (state.archiveFilter === 'unplayed') return !saved || saved.status === 'in_progress';
+    if (state.archiveFilter === 'solved') return saved?.status === 'solved';
+    return true;
+  });
+
+  archiveListEl.innerHTML = '';
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'archive-empty';
+    empty.textContent = 'No matching vaults for this month.';
+    archiveListEl.appendChild(empty);
+    return;
+  }
+
+  for (const dateKey of filtered) {
     const num = getVaultNumber(dateKey);
     const sched = getScheduleForDate(dateKey);
     const saved = state.dailyStore.entries[dateKey];
@@ -1070,13 +1136,111 @@ function renderArchiveList() {
 
     btn.append(title, status);
     btn.addEventListener('click', () => {
-      dailyArchiveDrawerEl.hidden = true;
-      archiveBtn.classList.remove('is-active');
-      archiveBtn.setAttribute('aria-expanded', 'false');
+      closeArchiveModal({ restoreFocus: false });
       loadDailyRound(dateKey);
     });
     archiveListEl.appendChild(btn);
   }
+}
+
+function appendStatsSection(parent, heading, content) {
+  const h3 = document.createElement('h3');
+  h3.textContent = heading;
+  parent.append(h3, content);
+}
+
+function makeStatsTile(value, label) {
+  const tile = document.createElement('div');
+  tile.className = 'stats-tile';
+  const valEl = document.createElement('span');
+  valEl.className = 'stats-tile-value';
+  valEl.textContent = String(value);
+  const labelEl = document.createElement('span');
+  labelEl.className = 'stats-tile-label';
+  labelEl.textContent = label;
+  tile.append(valEl, labelEl);
+  return tile;
+}
+
+function makeStatsListRow(name, meta) {
+  const row = document.createElement('div');
+  row.className = 'stats-list-row';
+  const nameEl = document.createElement('span');
+  nameEl.className = 'stats-list-name';
+  nameEl.textContent = name;
+  const metaEl = document.createElement('span');
+  metaEl.className = 'stats-list-meta';
+  metaEl.textContent = meta;
+  row.append(nameEl, metaEl);
+  return row;
+}
+
+function renderAllTimeStats() {
+  const summary = summarizeAllTimeStats(
+    state.dailyStore,
+    state.stats,
+    state.cracked,
+    getScheduleForDate
+  );
+  const { daily, freeplay } = summary;
+  statsModalBodyEl.innerHTML = '';
+
+  const dailyGrid = document.createElement('div');
+  dailyGrid.className = 'stats-grid';
+  dailyGrid.append(
+    makeStatsTile(daily.solved, 'Solved'),
+    makeStatsTile(daily.winRate !== null ? `${daily.winRate}%` : '—', 'Win rate'),
+    makeStatsTile(`${daily.streak} / ${daily.maxStreak}`, 'Streak / Max'),
+    makeStatsTile(daily.bestScore > 0 ? daily.bestScore : '—', 'Best score'),
+    makeStatsTile(daily.avgScore !== null ? daily.avgScore : '—', 'Avg score'),
+    makeStatsTile(daily.perfect, '1,000 pts')
+  );
+  appendStatsSection(statsModalBodyEl, 'Daily Vault', dailyGrid);
+
+  if (daily.bySpecialty.length > 0) {
+    const specList = document.createElement('div');
+    specList.className = 'stats-list';
+    for (const s of daily.bySpecialty) {
+      const total = s.solved + s.lockedOut;
+      const bestPart = s.bestScore > 0 ? ` · Best ${s.bestScore}` : '';
+      specList.appendChild(makeStatsListRow(s.title, `${s.solved}/${total}${bestPart}`));
+    }
+    appendStatsSection(statsModalBodyEl, 'Daily by Specialty', specList);
+  }
+
+  const fpFrag = document.createDocumentFragment();
+  const fpGrid = document.createElement('div');
+  fpGrid.className = 'stats-grid';
+  fpGrid.append(
+    makeStatsTile(freeplay.totalCracked, 'Total cracked'),
+    makeStatsTile(freeplay.modes.length, 'Modes cleared'),
+    makeStatsTile(
+      daily.avgAttempts !== null ? daily.avgAttempts : '—',
+      'Daily avg tries'
+    )
+  );
+  fpFrag.appendChild(fpGrid);
+
+  if (freeplay.modes.length > 0) {
+    const modeList = document.createElement('div');
+    modeList.className = 'stats-list';
+    for (const m of freeplay.modes) {
+      const label =
+        m.mode === 'ultimate'
+          ? `${m.size}D Ultimate`
+          : `${m.size}D ${formatLabel(m.mode)} · ${formatLabel(m.difficulty)}`;
+      const bestPart = m.bestAttempts !== null ? ` · Best ${m.bestAttempts}` : '';
+      const streakPart = m.streak > 0 ? ` · Streak ${m.streak}` : '';
+      modeList.appendChild(makeStatsListRow(label, `${m.cracked} cracked${bestPart}${streakPart}`));
+    }
+    fpFrag.appendChild(modeList);
+  } else {
+    const empty = document.createElement('p');
+    empty.className = 'stats-empty';
+    empty.textContent = 'No Freeplay codes cracked yet.';
+    fpFrag.appendChild(empty);
+  }
+  appendStatsSection(statsModalBodyEl, 'Freeplay & Breakdown', fpFrag);
 }
 
 function renderModeStats() {
@@ -1116,9 +1280,7 @@ function renderControls() {
   revealBtn.hidden = isDaily;
 
   if (!isDaily) {
-    dailyArchiveDrawerEl.hidden = true;
-    archiveBtn.classList.remove('is-active');
-    archiveBtn.setAttribute('aria-expanded', 'false');
+    closeArchiveModal({ restoreFocus: false });
   }
 
   const effectiveDiff = isDaily
@@ -1774,24 +1936,64 @@ function setScratchpadOpen(open) {
   scratchpadBtn.setAttribute('aria-expanded', String(open));
 }
 
-function openRulesModal() {
-  clearPendingConfirmations();
-  rulesModalEl.hidden = false;
-  document.body.classList.add('is-modal-open');
-  rulesToggleBtn.classList.add('is-active');
-  rulesToggleBtn.setAttribute('aria-expanded', 'true');
-  rulesCloseBtn.focus();
+function isAnyOverlayOpen() {
+  return !rulesModalEl.hidden || !archiveModalEl.hidden || !statsModalEl.hidden;
 }
 
-function closeRulesModal({ restoreFocus = true } = {}) {
-  if (rulesModalEl.hidden) return;
-  rulesModalEl.hidden = true;
-  document.body.classList.remove('is-modal-open');
-  rulesToggleBtn.classList.remove('is-active');
-  rulesToggleBtn.setAttribute('aria-expanded', 'false');
+function closeAllOverlays() {
+  closeRulesModal({ restoreFocus: false });
+  closeArchiveModal({ restoreFocus: false });
+  closeStatsModal({ restoreFocus: false });
+}
+
+function openOverlay(modalEl, triggerBtn, closeBtn, onOpen) {
+  clearPendingConfirmations();
+  closeAllOverlays();
+  if (onOpen) onOpen();
+  modalEl.hidden = false;
+  document.body.classList.add('is-modal-open');
+  triggerBtn.classList.add('is-active');
+  triggerBtn.setAttribute('aria-expanded', 'true');
+  closeBtn.focus();
+}
+
+function closeOverlay(modalEl, triggerBtn, { restoreFocus = true } = {}) {
+  if (modalEl.hidden) return;
+  modalEl.hidden = true;
+  document.body.classList.toggle('is-modal-open', isAnyOverlayOpen());
+  triggerBtn.classList.remove('is-active');
+  triggerBtn.setAttribute('aria-expanded', 'false');
   if (restoreFocus) {
-    rulesToggleBtn.focus();
+    triggerBtn.focus();
   }
+}
+
+function openRulesModal() {
+  openOverlay(rulesModalEl, rulesToggleBtn, rulesCloseBtn);
+}
+
+function closeRulesModal(opts) {
+  closeOverlay(rulesModalEl, rulesToggleBtn, opts);
+}
+
+function openArchiveModal() {
+  openOverlay(archiveModalEl, archiveBtn, archiveCloseBtn, () => {
+    const preferred = state.dailyDateKey.slice(0, 7);
+    state.archiveMonth = preferred;
+    renderArchiveList();
+  });
+}
+
+function closeArchiveModal(opts) {
+  closeOverlay(archiveModalEl, archiveBtn, opts);
+}
+
+function openStatsModal() {
+  openOverlay(statsModalEl, statsToggleBtn, statsCloseBtn, renderAllTimeStats);
+}
+
+function closeStatsModal(opts) {
+  closeOverlay(statsModalEl, statsToggleBtn, opts);
 }
 
 function isSettingsOpen() {
@@ -1833,11 +2035,41 @@ viewFreeplayBtn.addEventListener('click', switchToFreeplay);
 dailyFreeplayBtn.addEventListener('click', switchToFreeplay);
 
 archiveBtn.addEventListener('click', () => {
-  const open = dailyArchiveDrawerEl.hidden;
-  dailyArchiveDrawerEl.hidden = !open;
-  archiveBtn.classList.toggle('is-active', open);
-  archiveBtn.setAttribute('aria-expanded', String(open));
+  if (archiveModalEl.hidden) {
+    openArchiveModal();
+  } else {
+    closeArchiveModal();
+  }
 });
+archiveCloseBtn.addEventListener('click', () => closeArchiveModal());
+archiveModalEl.addEventListener('click', (e) => {
+  if (e.target === archiveModalEl) closeArchiveModal();
+});
+archiveMonthPrevBtn.addEventListener('click', () => {
+  const months = getArchiveMonths([state.todayKey, ...getArchiveDateKeys(state.todayKey)]);
+  const idx = months.indexOf(state.archiveMonth);
+  if (idx !== -1 && idx < months.length - 1) {
+    state.archiveMonth = months[idx + 1];
+    renderArchiveList();
+  }
+});
+archiveMonthNextBtn.addEventListener('click', () => {
+  const months = getArchiveMonths([state.todayKey, ...getArchiveDateKeys(state.todayKey)]);
+  const idx = months.indexOf(state.archiveMonth);
+  if (idx > 0) {
+    state.archiveMonth = months[idx - 1];
+    renderArchiveList();
+  }
+});
+for (const btn of archiveFilterButtons) {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.archiveFilter;
+    if (next && state.archiveFilter !== next) {
+      state.archiveFilter = next;
+      renderArchiveList();
+    }
+  });
+}
 
 revealBonusBtn.addEventListener('click', handleRevealBonusClue);
 
@@ -1924,6 +2156,18 @@ resetMarksBtn.addEventListener('click', clearAllMarks);
 hintBtn.addEventListener('click', handleHint);
 revealBtn.addEventListener('click', handleReveal);
 
+statsToggleBtn.addEventListener('click', () => {
+  if (statsModalEl.hidden) {
+    openStatsModal();
+  } else {
+    closeStatsModal();
+  }
+});
+statsCloseBtn.addEventListener('click', () => closeStatsModal());
+statsModalEl.addEventListener('click', (e) => {
+  if (e.target === statsModalEl) closeStatsModal();
+});
+
 rulesToggleBtn.addEventListener('click', () => {
   if (rulesModalEl.hidden) {
     openRulesModal();
@@ -1937,13 +2181,12 @@ rulesModalEl.addEventListener('click', (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (rulesModalEl.hidden) return;
+  if (!isAnyOverlayOpen()) return;
   if (e.key === 'Escape') {
     e.preventDefault();
-    closeRulesModal();
-  } else if (e.key === 'Tab') {
-    e.preventDefault();
-    rulesCloseBtn.focus();
+    if (!rulesModalEl.hidden) closeRulesModal();
+    else if (!archiveModalEl.hidden) closeArchiveModal();
+    else if (!statsModalEl.hidden) closeStatsModal();
   }
 });
 
@@ -2069,7 +2312,7 @@ setInterval(() => {
   if (
     typeof document !== 'undefined' &&
     document.visibilityState === 'visible' &&
-    rulesModalEl.hidden &&
+    !isAnyOverlayOpen() &&
     !isSettingsOpen()
   ) {
     state.elapsedSeconds += 1;

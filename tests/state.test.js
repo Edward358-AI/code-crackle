@@ -27,6 +27,7 @@ import {
   saveStats,
   saveTheme,
   STATS_STORAGE_KEY,
+  summarizeAllTimeStats,
   THEME_STORAGE_KEY,
 } from '../src/state.js';
 
@@ -298,4 +299,48 @@ test('settings persistence, Base64 save export/import, checksum rejection, and r
   assert.equal(loadCrackedCount(dest), 0);
   assert.equal(loadDailyStore(dest).totalSolved, 0);
   assert.equal(loadTheme(dest), 'dark');
+});
+
+test('summarizeAllTimeStats aggregates Daily, specialty, and Freeplay stats cleanly', () => {
+  const empty = summarizeAllTimeStats(null, null, 0);
+  assert.equal(empty.daily.played, 0);
+  assert.equal(empty.daily.winRate, null);
+  assert.equal(empty.freeplay.totalCracked, 0);
+  assert.deepEqual(empty.freeplay.modes, []);
+
+  const summary = summarizeAllTimeStats(
+    {
+      streak: 2,
+      maxStreak: 3,
+      bestScore: 1000,
+      entries: {
+        '2026-12-06': { status: 'solved', score: 1000, attempts: 1 },
+        '2026-12-07': { status: 'solved', score: 800, attempts: 3 },
+        '2026-12-08': { status: 'locked_out', score: 0, attempts: 5 },
+        '2026-12-09': { status: 'in_progress', attempts: 1 },
+      },
+    },
+    {
+      '4-classic-hard': { cracked: 5, cleanCracked: 5, bestAttempts: 3, streak: 2 },
+      '4-hard': { cracked: 1, cleanCracked: 1, bestAttempts: 4, streak: 0 },
+      '3-ultimate-nightmare': { cracked: 2, cleanCracked: 2, bestAttempts: 1, streak: 1 },
+    },
+    7,
+    (dateKey) =>
+      dateKey === '2026-12-06'
+        ? { id: 'ultimate', title: 'Sunday Ultimate' }
+        : { id: 'classic', title: 'Classic Vault' }
+  );
+
+  assert.equal(summary.daily.solved, 2);
+  assert.equal(summary.daily.lockedOut, 1);
+  assert.equal(summary.daily.played, 3);
+  assert.equal(summary.daily.winRate, 67);
+  assert.equal(summary.daily.avgScore, 900);
+  assert.equal(summary.daily.perfect, 1);
+  assert.equal(summary.daily.avgAttempts, 2);
+  assert.equal(summary.daily.bySpecialty.length, 2);
+  assert.equal(summary.freeplay.totalCracked, 7);
+  assert.equal(summary.freeplay.modes.length, 2);
+  assert.equal(summary.freeplay.modes[0].key, '4-classic-hard');
 });
