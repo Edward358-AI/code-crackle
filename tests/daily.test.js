@@ -1,17 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   computeDailyScore,
   DAILY_EPOCH,
   DAILY_SEED_VERSION,
+  DAILY_TIME_ZONE,
   findDailySolutions,
   formatElapsed,
   formatLocalDateKey,
+  formatPacificDateKey,
   formatShareText,
   formatStars,
   generateDailyPuzzle,
   getArchiveDateKeys,
+  getNextDateKey,
   getPreviousDateKey,
+  getSecondsUntilPacificMidnight,
   getTargetDailyStars,
   getVaultNumber,
   getWeeklyWildcards,
@@ -244,4 +249,56 @@ test('evaluateDailyUnlockStep enforces guards and 5-attempt Vault Lockdown', () 
     dailyPuzzle
   );
   assert.equal(win.action, 'win');
+});
+
+test('US Pacific helpers handle PST/PDT cutovers and DST midnight transitions', () => {
+  assert.equal(DAILY_TIME_ZONE, 'America/Los_Angeles');
+  assert.equal(getNextDateKey('2026-12-07'), '2026-12-08');
+
+  // PST (UTC-8): 07:59:59Z on Dec 8 is still 23:59:59 PT on Dec 7
+  assert.equal(formatPacificDateKey(new Date('2026-12-08T07:59:59Z')), '2026-12-07');
+  assert.equal(formatPacificDateKey(new Date('2026-12-08T08:00:00Z')), '2026-12-08');
+
+  // PDT (UTC-7): 06:59:59Z on Jul 8 is still 23:59:59 PT on Jul 7
+  assert.equal(formatPacificDateKey(new Date('2026-07-08T06:59:59Z')), '2026-07-07');
+  assert.equal(formatPacificDateKey(new Date('2026-07-08T07:00:00Z')), '2026-07-08');
+
+  // Exact countdown seconds: 1s before Pacific midnight in PST and PDT
+  assert.equal(getSecondsUntilPacificMidnight(new Date('2026-12-08T07:59:59Z')), 1);
+  assert.equal(getSecondsUntilPacificMidnight(new Date('2026-07-08T06:59:59Z')), 1);
+
+  // Spring forward 2026-03-08: 00:00 PST (08:00Z) to next midnight PDT (2026-03-09T07:00Z) is 23h
+  assert.equal(getSecondsUntilPacificMidnight(new Date('2026-03-08T08:00:00Z')), 23 * 3600);
+  // Fall back 2026-11-01: 00:00 PDT (07:00Z) to next midnight PST (2026-11-02T08:00Z) is 25h
+  assert.equal(getSecondsUntilPacificMidnight(new Date('2026-11-01T07:00:00Z')), 25 * 3600);
+});
+
+test('generateDailyPuzzle supports optional seedSalt and blockFiveStar cap', () => {
+  const plain = generateDailyPuzzle('2026-12-07');
+  const salted = generateDailyPuzzle('2026-12-07', { seedSalt: 'test-salt' });
+  assert.notDeepEqual(salted.puzzle.secret, plain.puzzle.secret);
+  assert.deepEqual(findDailySolutions(salted.puzzle), [salted.puzzle.secret]);
+
+  // 2026-12-11 normally yields 5*; blockFiveStar must clamp it cleanly to <= 4
+  const uncapped = generateDailyPuzzle('2026-12-11');
+  const capped = generateDailyPuzzle('2026-12-11', { blockFiveStar: true });
+  assert.equal(uncapped.stars, 5);
+  assert.ok(capped.stars <= 4);
+});
+
+test('pre-published manifest public/data/dailies.json is valid and uniquely solvable', () => {
+  const manifestUrl = new URL('../public/data/dailies.json', import.meta.url);
+  const manifest = JSON.parse(fs.readFileSync(manifestUrl, 'utf8'));
+
+  assert.equal(manifest.version, DAILY_SEED_VERSION);
+  assert.equal(manifest.timeZone, DAILY_TIME_ZONE);
+  assert.equal(manifest.epoch, DAILY_EPOCH);
+  assert.ok(manifest.vaults['2026-12-06'], 'expected epoch vault 2026-12-06');
+  assert.ok(manifest.vaults['2026-12-07'], 'expected vault 2026-12-07');
+
+  for (const [dateKey, entry] of Object.entries(manifest.vaults)) {
+    assert.equal(entry.dateKey, dateKey);
+    assert.ok(matchesVaultRule(entry.puzzle.secret, entry.rule));
+    assert.deepEqual(findDailySolutions(entry.puzzle), [entry.puzzle.secret]);
+  }
 });

@@ -9,6 +9,7 @@
     "dev:host": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
+    "publish:daily": "node scripts/publish-daily.mjs",
     "test": "node --test tests/puzzle.test.js tests/state.test.js tests/daily.test.js"
   },
   "devDependencies": {

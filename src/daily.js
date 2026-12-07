@@ -10,6 +10,7 @@ import {
 
 export const DAILY_SEED_VERSION = 2;
 export const DAILY_EPOCH = '2026-12-06';
+export const DAILY_TIME_ZONE = 'America/Los_Angeles';
 export const MAX_DAILY_ATTEMPTS = 5;
 export const BONUS_CLUE_COSTS = [100, 150, 200, 250];
 
@@ -151,8 +152,59 @@ export function getVaultNumber(dateKey) {
   return diffDays + 1;
 }
 
+const pacificDateFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: DAILY_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const pacificDateTimeFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: DAILY_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function getFormatterParts(formatter, date) {
+  const parts = {};
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type !== 'literal') {
+      parts[part.type] = Number(part.value);
+    }
+  }
+  return parts;
+}
+
+export function formatPacificDateKey(date = new Date()) {
+  const p = getFormatterParts(pacificDateFormatter, date);
+  const y = String(p.year).padStart(4, '0');
+  const m = String(p.month).padStart(2, '0');
+  const d = String(p.day).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getSecondsUntilPacificMidnight(date = new Date()) {
+  const nextKey = getNextDateKey(formatPacificDateKey(date));
+  const [y, m, d] = nextKey.split('-').map(Number);
+  const guessMs = Date.UTC(y, m - 1, d, 8, 0, 0);
+  const p = getFormatterParts(pacificDateTimeFormatter, new Date(guessMs));
+  const actualLocalAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second);
+  const desiredLocalAsUtc = Date.UTC(y, m - 1, d, 0, 0, 0);
+  const midnightMs = guessMs - (actualLocalAsUtc - desiredLocalAsUtc);
+  return Math.max(0, Math.floor((midnightMs - date.getTime()) / 1000));
+}
+
 export function getPreviousDateKey(dateKey) {
   return formatUtcDateKey(parseDateKeyUtcMs(dateKey) - 86400000);
+}
+
+export function getNextDateKey(dateKey) {
+  return formatUtcDateKey(parseDateKeyUtcMs(dateKey) + 86400000);
 }
 
 /**
@@ -227,8 +279,11 @@ export function getScheduleForDate(dateKey) {
   };
 }
 
-export function rollRawStars(dateKey) {
-  const rng = mulberry32(hashSeed(`crack-the-code-daily-v2:stars:${dateKey}`));
+export function rollRawStars(dateKey, seedSalt = '') {
+  const seedStr = seedSalt
+    ? `crack-the-code-daily-v2:stars:${dateKey}:${seedSalt}`
+    : `crack-the-code-daily-v2:stars:${dateKey}`;
+  const rng = mulberry32(hashSeed(seedStr));
   const r = rng();
   if (r < 0.10) return 1;
   if (r < 0.32) return 2;
@@ -237,9 +292,9 @@ export function rollRawStars(dateKey) {
   return 5;
 }
 
-export function getTargetDailyStars(dateKey, specialtyId = null) {
-  let stars = rollRawStars(dateKey);
-  if (stars === 5 && rollRawStars(getPreviousDateKey(dateKey)) === 5) {
+export function getTargetDailyStars(dateKey, specialtyId = null, seedSalt = '') {
+  let stars = rollRawStars(dateKey, seedSalt);
+  if (stars === 5 && rollRawStars(getPreviousDateKey(dateKey), seedSalt) === 5) {
     stars = 4;
   }
   if (specialtyId === 'liar') stars = Math.max(2, stars);
@@ -855,14 +910,20 @@ function buildBonusClues(puzzle, rng) {
 }
 
 /**
- * Deterministically generate the 4-digit Daily Vault for a YYYY-MM-DD local date key.
+ * Deterministically generate the 4-digit Daily Vault for a YYYY-MM-DD date key.
  */
-export function generateDailyPuzzle(dateKey) {
+export function generateDailyPuzzle(dateKey, options = {}) {
+  const { seedSalt = '', blockFiveStar = false } = options;
   const schedule = getScheduleForDate(dateKey);
-  const targetStars = getTargetDailyStars(dateKey, schedule.id);
+  const targetStars = getTargetDailyStars(dateKey, schedule.id, seedSalt);
   const backToBack5Blocked =
-    rollRawStars(dateKey) === 5 && rollRawStars(getPreviousDateKey(dateKey)) === 5;
-  const rng = mulberry32(hashSeed(`crack-the-code-daily-v2:${dateKey}`));
+    blockFiveStar ||
+    (rollRawStars(dateKey, seedSalt) === 5 &&
+      rollRawStars(getPreviousDateKey(dateKey), seedSalt) === 5);
+  const seedStr = seedSalt
+    ? `crack-the-code-daily-v2:${dateKey}:${seedSalt}`
+    : `crack-the-code-daily-v2:${dateKey}`;
+  const rng = mulberry32(hashSeed(seedStr));
 
   const { puzzle, rule, poolSize } = buildCustomDailyPuzzle({
     schedule,
@@ -886,7 +947,7 @@ export function generateDailyPuzzle(dateKey) {
     seedVersion: DAILY_SEED_VERSION,
     schedule,
     rule,
-    stars,
+    stars: blockFiveStar && stars === 5 ? 4 : stars,
     targetStars,
     complexityScore,
     puzzle,

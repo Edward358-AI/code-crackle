@@ -4,7 +4,7 @@ An interactive padlock code-cracking logic game built with vanilla HTML, CSS, an
 
 ## Features
 
-- **Daily Vault (`M + 4` Progressive Ease-Down):** Deterministic 100% client-side daily 4-digit puzzle (`YYYY-MM-DD`) on an independent **1–5 Star Security rating curve** with 5 anchor days (`Mon Classic` · `Tue Repeats` · `Wed Redacted` · `Thu Liar` · `Sun Sunday Ultimate`) plus **2 rotating Fri & Sat Daily-only specialties** (`Rule Lock`, `Zero-Lock Vault`, `Twin Lock`, `Blackout Vault`, `Blindfold Vault`), a visible Specialty Strip, 4 optional bonus clue reveals (`-100` / `-150` / `-200` / `-250` pts), a 5-attempt cap, Vault Score (`0–1,000`) & Rank, spoiler-free share cards, consecutive streaks, and a past-vaults Archive starting from `2026-12-06`.
+- **Daily Vault (`M + 4` Progressive Ease-Down):** Shared 4-digit daily puzzle resetting at **00:00 US Pacific Time (`America/Los_Angeles`)** and pre-published nightly to `public/data/dailies.json` via GitHub Actions on an independent **1–5 Star Security rating curve** with 5 anchor days (`Mon Classic` · `Tue Repeats` · `Wed Redacted` · `Thu Liar` · `Sun Sunday Ultimate`) plus **2 rotating Fri & Sat Daily-only specialties** (`Rule Lock`, `Zero-Lock Vault`, `Twin Lock`, `Blackout Vault`, `Blindfold Vault`), a visible Specialty Strip, 4 optional bonus clue reveals (`-100` / `-150` / `-200` / `-250` pts), a 5-attempt cap, Vault Score (`0–1,000`) & Rank, spoiler-free share cards, consecutive streaks, and a past-vaults Archive starting from `2026-12-06`.
 - **Settings & Save Data Export/Import:** Configure sound effects, Daily timer visibility, hiding the Daily star rating until round end, mobile haptics, reduced animations, and dial auto-advance in the Settings modal, or export/import a checksummed `CTC1...` Base64 save code to transfer `localStorage` progress across devices.
 - **4 Freeplay Modes × 3-Digit & 4-Digit Padlocks:**
   - **Classic:** Unique digits (`720` for 3-digit; `5,040` for 4-digit).
@@ -47,8 +47,10 @@ Requires Node.js 18+:
 npm test
 ```
 
-## Deploying to GitHub Pages
+## Deploying to Vercel & Nightly Daily Publishing
 
-1. Open your repository **Settings** → **Pages**.
-2. Under **Build and deployment**, select **Deploy from a branch**.
-3. Choose the `main` branch and `/ (root)` folder, then click **Save**.
+This app deploys automatically as a static Vite site on **Vercel** (`vercel.json` sets `Cache-Control: public, max-age=0, must-revalidate` on `/data/dailies.json`).
+
+- **Nightly Publisher Workflow ([publish-daily.yml](file:///c:/Users/edwrdja/Documents/code-crackle/.github/workflows/publish-daily.yml)):** Runs automatically at `00:00` and `00:20` US Pacific (`cron: '0 7,8 * * *'` and `'20 7,8 * * *'`), executes `node scripts/publish-daily.mjs`, runs `npm test`, and commits `public/data/dailies.json` to `main`, triggering a fresh Vercel deploy.
+- **Optional Private Salt:** Add a `DAILY_SEED_SALT` GitHub repository secret so future puzzles cannot be precomputed from client code before midnight Pacific.
+- **Manual Publish:** Trigger **Publish Daily Vault** from the GitHub Actions tab (with optional `date` or `tomorrow` input) or run `npm run publish:daily` locally.

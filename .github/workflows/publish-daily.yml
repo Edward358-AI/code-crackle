@@ -1,0 +1,67 @@
+name: Publish Daily Vault
+
+on:
+  schedule:
+    # 00:00 and 00:20 US Pacific (07:00/07:20 UTC in PDT, 08:00/08:20 UTC in PST)
+    - cron: '0 7,8 * * *'
+    - cron: '20 7,8 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Optional YYYY-MM-DD Pacific date key override'
+        required: false
+        type: string
+      tomorrow:
+        description: 'Pre-publish next Pacific calendar day'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-daily-vault
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate Pacific Daily Vault manifest
+        env:
+          DAILY_SEED_SALT: ${{ secrets.DAILY_SEED_SALT }}
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_TOMORROW: ${{ inputs.tomorrow }}
+        run: |
+          args=()
+          if [ -n "$INPUT_DATE" ]; then
+            args+=(--date "$INPUT_DATE")
+          elif [ "$INPUT_TOMORROW" = "true" ]; then
+            args+=(--tomorrow)
+          fi
+          node scripts/publish-daily.mjs "${args[@]}"
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Commit and push updated manifest
+        run: |
+          if git diff --quiet public/data/dailies.json && [ -z "$(git status --porcelain public/data/dailies.json)" ]; then
+            echo "No changes to public/data/dailies.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/dailies.json
+          DATE_LABEL=$(node -e "import fs from 'node:fs'; console.log(JSON.parse(fs.readFileSync('public/data/dailies.json','utf8')).latestDateKey)")
+          git commit -m "chore(daily): publish daily vault ($DATE_LABEL)"
+          git push origin HEAD:main

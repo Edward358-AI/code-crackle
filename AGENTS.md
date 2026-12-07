@@ -3,23 +3,24 @@
 Engineering guide for agents working on **Crack the Code** (`code-crackle`).
 
 ## 1. Overview & Stack
-- **Architecture:** 100% client-side interactive padlock logic game built with vanilla HTML, CSS, and ES Modules (`index.html`, `styles.css`, `src/*.js`), zero runtime dependencies, static GitHub Pages deployment.
-- **Tooling:** Vite 8 dev/build (`vite.config.js`), Node 18+ built-in test runner (`node --test`).
+- **Architecture:** 100% client-side interactive padlock logic game built with vanilla HTML, CSS, and ES Modules (`index.html`, `styles.css`, `src/*.js`) + nightly pre-published Daily manifest (`public/data/dailies.json`), zero runtime dependencies, deployed on **Vercel** (`vercel.json`).
+- **Tooling:** Vite 8 dev/build (`vite.config.js`), Node 18+ built-in test runner (`node --test`), GitHub Actions nightly publisher (`.github/workflows/publish-daily.yml` + `scripts/publish-daily.mjs`).
 - **Attribution:** Keep the header credit to `clearwater022` (`clearwater022/crack-the-code-game`) intact in `index.html`.
 
 ## 2. Commands
 - `npm run dev` — start Vite dev server on port `8000`.
 - `npm run dev:host` — expose Vite dev server (`--host`) for LAN/Tailscale `.ts.net`/`.local` testing.
+- `npm run publish:daily` — generate/backfill `public/data/dailies.json` through today's Pacific date (supports `--tomorrow`, `--date YYYY-MM-DD`, `--force`).
 - `npm test` — run `tests/puzzle.test.js`, `tests/state.test.js`, and `tests/daily.test.js`.
-- `npm run build` — build production bundle into gitignored `dist/`.
+- `npm run build` — build production bundle into gitignored `dist/` (copies `public/data/dailies.json` → `dist/data/dailies.json`).
 - `node --check src/app.js` — fast syntax check for the browser entry module.
 
 ## 3. Module Map
 - `src/puzzle.js`: Core puzzle generator and solver (`MODES`, `DIFFICULTIES`, `evaluateGuess`, `getRedactedIndices`, `clueMatchesCode` supporting 0/1/2 `?` slots, `findSolutions` with optional `candidatePool`, `hasUniqueSolution`, `gradePuzzle`, seeded `rng` support).
-- `src/daily.js`: Daily Vault v2 engine (`DAILY_SEED_VERSION = 2`, `DAILY_EPOCH = '2026-12-06'`, `MAX_DAILY_ATTEMPTS = 5`, `BONUS_CLUE_COSTS = [100, 150, 200, 250]`), independent weighted 1–5 Star Security rating curve (strictly no back-to-back `5★`), 5 anchor days (`Mon Classic`, `Tue Repeats`, `Wed Redacted`, `Thu Liar`, `Sun Sunday Ultimate`), 2 weekly rotating Fri/Sat Daily-only specialties (`Rule Lock` `checksum`, `Zero-Lock Vault` `zerolock`, `Twin Lock` `twin`, `Blackout Vault` `blackout`, `Blindfold Vault` `blindfold`), `matchesVaultRule`, `findDailySolutions`, scoring/ranks, and spoiler-free `formatShareText`.
-- `src/state.js`: Pure `localStorage` persistence (`MUTE_STORAGE_KEY`, `DAILY_STORAGE_KEY`, `SETTINGS_STORAGE_KEY`, `PREFS_STORAGE_KEY`, `STATS_STORAGE_KEY`, `THEME_STORAGE_KEY`, `CRACKED_STORAGE_KEY`), `v1 → v2` migration + `sanitizeDailyEntry`, `DEFAULT_SETTINGS` (`showTimer`, `hideDailyRating`, `haptics`, `reducedMotion`, `autoAdvance`), Freeplay/Daily unlock state machines, `CTC1.<base64url>.<fnv1a8>` export/import, and `resetAllData`.
+- `src/daily.js`: Daily Vault v2 engine (`DAILY_SEED_VERSION = 2`, `DAILY_EPOCH = '2026-12-06'`, `DAILY_TIME_ZONE = 'America/Los_Angeles'`, `formatPacificDateKey`, `getSecondsUntilPacificMidnight`, `MAX_DAILY_ATTEMPTS = 5`, `BONUS_CLUE_COSTS = [100, 150, 200, 250]`), independent weighted 1–5 Star Security rating curve (strictly no back-to-back `5★`), 5 anchor days + 2 weekly rotating Fri/Sat Daily-only specialties (`Rule Lock`, `Zero-Lock Vault`, `Twin Lock`, `Blackout Vault`, `Blindfold Vault`), `matchesVaultRule`, `findDailySolutions`, scoring/ranks, and spoiler-free `formatShareText`.
+- `src/state.js`: Pure `localStorage` persistence (`MUTE_STORAGE_KEY`, `DAILY_STORAGE_KEY`, `SETTINGS_STORAGE_KEY`, `PREFS_STORAGE_KEY`, `STATS_STORAGE_KEY`, `THEME_STORAGE_KEY`, `CRACKED_STORAGE_KEY`), `v1 → v2` migration + `sanitizeDailyEntry`, `DEFAULT_SETTINGS`, Freeplay/Daily unlock state machines, `CTC1.<base64url>.<fnv1a8>` export/import, and `resetAllData`.
 - `src/sound.js`: Web Audio API synthesized dial click, error thud, and latch unlock audio (reads `MUTE_STORAGE_KEY` from `src/state.js`).
-- `src/app.js`: DOM controller (lands on Daily Vault, manages Specialty Strip, Archive drawer, Freeplay snapshot switching, dials, Smart Scratchpad, `#rules-modal`, `#settings-modal`, header theme switcher, 1s timer + midnight rollover).
+- `src/app.js`: DOM controller (loads `./data/dailies.json` with offline fallback, lands on latest published Daily Vault, manages Specialty Strip, `#archive-modal`, `#stats-modal`, `#rules-modal`, `#settings-modal`, Freeplay snapshot switching, dials, Smart Scratchpad, header theme switcher, 1s timer + US Pacific midnight polling).
 
 ## 4. Critical Invariants & Pitfalls
 - **Guaranteed Uniqueness:** Every generated Daily (`findDailySolutions(puzzle)`) and Freeplay puzzle must resolve to `[puzzle.secret]` from its starting clues + stated rule alone (before bonus clues). Do not swap in an unconstrained fallback that ignores a specialty's `rule`.

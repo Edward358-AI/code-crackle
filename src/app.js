@@ -2,12 +2,13 @@ import {
   BONUS_CLUE_COSTS,
   computeDailyScore,
   formatElapsed,
-  formatLocalDateKey,
+  formatPacificDateKey,
   formatShareText,
   formatStars,
   generateDailyPuzzle,
   getArchiveDateKeys,
   getScheduleForDate,
+  getSecondsUntilPacificMidnight,
   getVaultNumber,
   MAX_DAILY_ATTEMPTS,
 } from './daily.js';
@@ -59,6 +60,9 @@ import {
 const storage = typeof localStorage !== 'undefined' ? localStorage : null;
 const initialPrefs = loadPrefs(storage);
 const dailyPuzzleCache = new Map();
+let publishedDates = null;
+let lastManifestPollMs = 0;
+let isPollingManifest = false;
 
 function getCachedDailyPuzzle(dateKey) {
   if (!dailyPuzzleCache.has(dateKey)) {
@@ -67,10 +71,44 @@ function getCachedDailyPuzzle(dateKey) {
   return dailyPuzzleCache.get(dateKey);
 }
 
+async function loadPublishedDailies() {
+  try {
+    const res = await fetch('./data/dailies.json', { cache: 'no-cache' });
+    if (!res.ok) return false;
+    const data = await res.json();
+    if (!data || !data.vaults || typeof data.vaults !== 'object' || !data.latestDateKey) {
+      return false;
+    }
+    for (const [dateKey, entry] of Object.entries(data.vaults)) {
+      if (entry && entry.puzzle) {
+        dailyPuzzleCache.set(dateKey, entry);
+      }
+    }
+    const keys = Object.keys(data.vaults)
+      .filter((k) => k <= data.latestDateKey)
+      .sort()
+      .reverse();
+    if (keys.length === 0) return false;
+    publishedDates = keys;
+    state.todayKey = data.latestDateKey;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getAvailableArchiveKeys() {
+  if (publishedDates) {
+    return publishedDates.filter((k) => k !== state.todayKey);
+  }
+  return getArchiveDateKeys(state.todayKey);
+}
+
+const initialPacificKey = formatPacificDateKey();
 const state = {
   view: 'daily',
-  todayKey: formatLocalDateKey(),
-  dailyDateKey: formatLocalDateKey(),
+  todayKey: initialPacificKey,
+  dailyDateKey: initialPacificKey,
   dailyData: null,
   dailyStore: loadDailyStore(storage),
   archiveFilter: 'all',
@@ -1034,13 +1072,11 @@ function formatLabel(value) {
 }
 
 function formatCountdownToMidnight() {
-  const now = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const diffSec = Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
+  const diffSec = getSecondsUntilPacificMidnight();
   const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
   const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
   const secs = String(diffSec % 60).padStart(2, '0');
-  return `Next vault in ${hrs}:${mins}:${secs}`;
+  return `Next vault in ${hrs}:${mins}:${secs} (PT)`;
 }
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1064,7 +1100,7 @@ function getArchiveMonths(dates) {
 }
 
 function renderArchiveList() {
-  const archiveKeys = getArchiveDateKeys(state.todayKey);
+  const archiveKeys = getAvailableArchiveKeys();
   archiveBtn.textContent = `Archive (${archiveKeys.length})`;
 
   const dates = [state.todayKey, ...archiveKeys];
@@ -2046,7 +2082,7 @@ archiveModalEl.addEventListener('click', (e) => {
   if (e.target === archiveModalEl) closeArchiveModal();
 });
 archiveMonthPrevBtn.addEventListener('click', () => {
-  const months = getArchiveMonths([state.todayKey, ...getArchiveDateKeys(state.todayKey)]);
+  const months = getArchiveMonths([state.todayKey, ...getAvailableArchiveKeys()]);
   const idx = months.indexOf(state.archiveMonth);
   if (idx !== -1 && idx < months.length - 1) {
     state.archiveMonth = months[idx + 1];
@@ -2054,7 +2090,7 @@ archiveMonthPrevBtn.addEventListener('click', () => {
   }
 });
 archiveMonthNextBtn.addEventListener('click', () => {
-  const months = getArchiveMonths([state.todayKey, ...getArchiveDateKeys(state.todayKey)]);
+  const months = getArchiveMonths([state.todayKey, ...getAvailableArchiveKeys()]);
   const idx = months.indexOf(state.archiveMonth);
   if (idx > 0) {
     state.archiveMonth = months[idx - 1];
@@ -2290,18 +2326,41 @@ resetDataBtn.addEventListener('click', () => {
   setSettingsStatus('All saved progress has been cleared.');
 });
 
-// Daily timer & midnight countdown ticker
-setInterval(() => {
-  if (state.view !== 'daily') return;
+function handleTodayRollover(nextTodayKey) {
+  if (isRoundOver() || (state.attempts === 0 && state.bonusRevealed === 0)) {
+    loadDailyRound(nextTodayKey);
+  } else {
+    renderControls();
+  }
+}
 
-  const currentDayKey = formatLocalDateKey();
-  if (currentDayKey !== state.todayKey) {
-    state.todayKey = currentDayKey;
-    if (isRoundOver() || (state.attempts === 0 && state.bonusRevealed === 0)) {
-      loadDailyRound(currentDayKey);
+// Daily timer & US Pacific midnight countdown ticker
+setInterval(() => {
+  if (state.view !== 'daily' || !state.puzzle) return;
+
+  const pacificDayKey = formatPacificDateKey();
+  if (pacificDayKey > state.todayKey) {
+    if (publishedDates !== null) {
+      const nowMs = Date.now();
+      if (!isPollingManifest && nowMs - lastManifestPollMs >= 30000) {
+        isPollingManifest = true;
+        lastManifestPollMs = nowMs;
+        const prevToday = state.todayKey;
+        loadPublishedDailies()
+          .then((ok) => {
+            if (ok && state.todayKey > prevToday) {
+              handleTodayRollover(state.todayKey);
+            }
+          })
+          .finally(() => {
+            isPollingManifest = false;
+          });
+      }
+    } else {
+      state.todayKey = pacificDayKey;
+      handleTodayRollover(pacificDayKey);
       return;
     }
-    renderControls();
   }
 
   if (isRoundOver()) {
@@ -2331,4 +2390,8 @@ const desktopSidePanelQuery =
 setScratchpadOpen(Boolean(desktopSidePanelQuery?.matches));
 applyTheme(state.theme);
 applySettings();
-loadDailyRound(state.todayKey);
+(async () => {
+  await loadPublishedDailies();
+  state.dailyDateKey = state.todayKey;
+  loadDailyRound(state.todayKey);
+})();
