@@ -184,22 +184,26 @@ function getDifficultyConfig(length, difficulty) {
 
   // 'medium' (default)
   return {
-    anchorChance: 0.85,
+    anchorChance: 0.45,
     minAccepted: length === 3 ? 3 : 4,
     maxAccepted: length === 3 ? 5 : 6,
     idealMin: length === 3 ? 4 : 4,
     idealMax: length === 3 ? 4 : 5,
-    maxBeforePrune: 7,
+    maxBeforePrune: length === 3 ? 7 : 8,
     isAllowedClue(fb, hasNoneRight) {
+      if (fb.placed >= length - 1) return false;
       if (fb.placed === length || fb.placed + fb.wrongPos === length) return false;
       if (hasNoneRight && fb.placed === 0 && fb.wrongPos === 0) return false;
       return true;
     },
-    cluePenalty() {
-      return 0;
+    cluePenalty(fb, preferIntermediate) {
+      let penalty = 0;
+      if (fb.placed >= 2) penalty += 60;
+      if (preferIntermediate && fb.placed >= 1 && fb.wrongPos === 0) penalty += 40;
+      return penalty;
     },
-    isValidFinal() {
-      return true;
+    isValidFinal(clues) {
+      return clues.some((c) => c.wrongPos >= 1);
     },
   };
 }

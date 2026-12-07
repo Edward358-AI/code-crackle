@@ -84,8 +84,13 @@ function assertValidPuzzleBatch(length, difficulty, count, minClues, maxClues) {
       );
     } else if (difficulty === 'medium') {
       for (const c of puzzle.clues) {
+        assert.ok(c.placed < length - 1, 'medium puzzles must not include near-complete placed clues');
         assert.notEqual(c.placed + c.wrongPos, length);
       }
+      assert.ok(
+        puzzle.clues.some((c) => c.wrongPos >= 1),
+        'medium puzzles must include at least one wrongPos clue'
+      );
     } else if (difficulty === 'hard') {
       for (const c of puzzle.clues) {
         assert.ok(c.placed > 0 || c.wrongPos > 0, 'hard puzzles must not include None right clues');
