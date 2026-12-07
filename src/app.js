@@ -114,8 +114,6 @@ function renderDials() {
 
   for (let i = 0; i < state.size; i++) {
     const val = state.digits[i];
-    const prevVal = (val + 9) % 10;
-    const nextVal = (val + 1) % 10;
 
     const slot = document.createElement('div');
     slot.className = 'dial-slot';
@@ -143,29 +141,11 @@ function renderDials() {
     drum.setAttribute('aria-valuemax', '9');
     drum.setAttribute('aria-valuenow', String(val));
 
-    const prevSpan = document.createElement('span');
-    prevSpan.className = 'dial-neighbor';
-    prevSpan.textContent = String(prevVal);
-    prevSpan.setAttribute('aria-hidden', 'true');
-    prevSpan.addEventListener('click', (e) => {
-      e.stopPropagation();
-      stepDigit(i, -1);
-    });
-
     const currSpan = document.createElement('span');
     currSpan.className = 'dial-current';
     currSpan.textContent = String(val);
 
-    const nextSpan = document.createElement('span');
-    nextSpan.className = 'dial-neighbor';
-    nextSpan.textContent = String(nextVal);
-    nextSpan.setAttribute('aria-hidden', 'true');
-    nextSpan.addEventListener('click', (e) => {
-      e.stopPropagation();
-      stepDigit(i, 1);
-    });
-
-    drum.append(prevSpan, currSpan, nextSpan);
+    drum.append(currSpan);
 
     // Wheel scrolling
     drum.addEventListener(
@@ -182,7 +162,7 @@ function renderDials() {
     // Pointer vertical drag
     let dragStartY = null;
     drum.addEventListener('pointerdown', (e) => {
-      if (state.unlocked || e.target.classList.contains('dial-neighbor')) return;
+      if (state.unlocked) return;
       dragStartY = e.clientY;
       drum.setPointerCapture(e.pointerId);
       drum.focus();
