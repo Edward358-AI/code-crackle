@@ -1,0 +1,10 @@
+{
+  "name": "crack-the-code-game",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Interactive padlock code-cracking logic game",
+  "scripts": {
+    "test": "node --test tests/puzzle.test.js"
+  }
+}

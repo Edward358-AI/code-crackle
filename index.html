@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crack the Code — Padlock Logic Game</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <h1>Crack the Code</h1>
+      <p class="subtitle">Use the logic clues (or test combinations) to unlock the vault.</p>
+    </header>
+
+    <section class="vault-card" aria-label="Padlock code-cracking game">
+      <div class="vault-main" id="vault-main">
+        <!-- Left column: Interactive Padlock -->
+        <div class="padlock-panel">
+          <div class="padlock" id="padlock" data-state="locked">
+            <svg
+              class="padlock-shackle"
+              viewBox="0 0 120 82"
+              width="120"
+              height="82"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="shackleMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#8b97a8" />
+                  <stop offset="28%" stop-color="#dfe6ef" />
+                  <stop offset="55%" stop-color="#b5c0cf" />
+                  <stop offset="85%" stop-color="#7c8899" />
+                  <stop offset="100%" stop-color="#9ca8b8" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M26 80 L26 42 A34 34 0 0 1 94 42 L94 80"
+                fill="none"
+                stroke="#586374"
+                stroke-width="17"
+                stroke-linecap="round"
+              />
+              <path
+                d="M26 80 L26 42 A34 34 0 0 1 94 42 L94 80"
+                fill="none"
+                stroke="url(#shackleMetal)"
+                stroke-width="13"
+                stroke-linecap="round"
+              />
+              <path
+                d="M28 74 L28 42 A32 32 0 0 1 68 11"
+                fill="none"
+                stroke="rgba(255,255,255,0.45)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
+            </svg>
+
+            <div class="padlock-body" id="padlock-body">
+              <div class="padlock-led" id="padlock-led" aria-hidden="true"></div>
+              <div class="padlock-dials" id="padlock-dials" data-digits="3"></div>
+            </div>
+
+            <div class="padlock-shadow" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="vault-divider" aria-hidden="true"></div>
+
+        <!-- Right column: Logic Clues & Tested Attempts -->
+        <div class="clues-panel">
+          <ul class="clues-list" id="clues-list" aria-label="Logic clues"></ul>
+          <p class="clues-hint-note">
+            All digits are unique &middot; Tap clue digits to cross out
+          </p>
+          <div class="attempts-log" id="attempts-log" hidden aria-live="polite">
+            <div class="attempts-log-title">Tested combinations</div>
+            <ul class="attempts-log-list" id="attempts-log-list"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="status-bar" role="status" aria-live="polite">
+        <div class="status-cell">
+          <span class="status-label">Lock status</span>
+          <span class="status-value" id="lock-status-text">Locked</span>
+        </div>
+        <div class="status-cell">
+          <span class="status-label">Attempts</span>
+          <span class="status-value" id="attempts-count">0</span>
+        </div>
+        <div class="status-cell">
+          <span class="status-label">Cracked</span>
+          <span class="status-value" id="cracked-count">0</span>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="controls-section">
+        <div class="size-control">
+          <span class="control-label" id="padlock-size-label">Padlock size</span>
+          <div class="size-toggle" role="group" aria-labelledby="padlock-size-label">
+            <button
+              type="button"
+              class="size-option is-active"
+              id="size-3-btn"
+              data-size="3"
+              aria-pressed="true"
+            >
+              3-Digit
+            </button>
+            <button
+              type="button"
+              class="size-option"
+              id="size-4-btn"
+              data-size="4"
+              aria-pressed="false"
+            >
+              4-Digit
+            </button>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-primary" id="unlock-btn">
+            Unlock
+          </button>
+          <button type="button" class="btn btn-secondary" id="new-code-btn">
+            New code
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Utility Footer -->
+    <footer class="utility-footer">
+      <div class="utility-actions">
+        <button type="button" class="utility-btn" id="hint-btn">
+          Hint
+        </button>
+        <button type="button" class="utility-btn" id="sound-btn" aria-pressed="true">
+          Sound: On
+        </button>
+        <button
+          type="button"
+          class="utility-btn"
+          id="rules-toggle-btn"
+          aria-expanded="false"
+          aria-controls="how-to-play"
+        >
+          How to play
+        </button>
+      </div>
+
+      <div class="hint-banner" id="hint-banner" hidden aria-live="polite"></div>
+
+      <section class="how-to-play" id="how-to-play" hidden>
+        <h2>How to crack the vault</h2>
+        <ul>
+          <li><strong>Unique digits:</strong> Every secret code uses distinct digits (0–9) with no repeats.</li>
+          <li><strong>Placed:</strong> Right digit in the exact right position.</li>
+          <li><strong>Wrong pos:</strong> Right digit, but in a different position.</li>
+          <li><strong>None right:</strong> None of those digits appear anywhere in the code.</li>
+          <li><strong>Controls:</strong> Click arrows, drag or scroll the dials, type 0–9 with arrow keys, and tap clue tiles to cross out ruled-out digits.</li>
+        </ul>
+      </section>
+    </footer>
+  </main>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
