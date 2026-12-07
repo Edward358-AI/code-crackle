@@ -340,13 +340,13 @@ function updateShackleGeometry(size) {
   padlockEl.dataset.digits = String(size);
 
   if (size === 4) {
-    padlockShackleEl.setAttribute('viewBox', '0 0 162 110');
-    const mainPath = 'M27 108 L27 50 A54 38 0 0 1 135 50 L135 90';
+    padlockShackleEl.setAttribute('viewBox', '0 0 162 126');
+    const mainPath = 'M27 122 L27 64 A54 52 0 0 1 135 64 L135 102';
     shackleOutlineEl.setAttribute('d', mainPath);
     shackleMetalEl.setAttribute('d', mainPath);
-    shackleHighlightEl.setAttribute('d', 'M29 96 L29 50 A52 36 0 0 1 88 14');
+    shackleHighlightEl.setAttribute('d', 'M29 108 L29 64 A52 50 0 0 1 88 15');
     shackleNotchEl.setAttribute('x', '126.5');
-    shackleNotchEl.setAttribute('y', '79');
+    shackleNotchEl.setAttribute('y', '91');
   } else {
     padlockShackleEl.setAttribute('viewBox', '0 0 130 106');
     const mainPath = 'M27 104 L27 48 A38 36 0 0 1 103 48 L103 86';
