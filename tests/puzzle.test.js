@@ -1,23 +1,67 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  allowsRepeatedDigits,
+  clueMatchesCode,
   DIFFICULTIES,
   evaluateGuess,
   findSolutions,
   formatAttemptFeedback,
   formatClueFeedback,
+  formatTrueClueFeedback,
   generatePuzzle,
   getAllCodes,
   getHint,
+  getMaxHints,
+  gradePuzzle,
+  hasLiarClue,
+  isOneShotMode,
+  MAX_HINTS_BY_DIFFICULTY,
   MAX_HINTS_PER_CODE,
+  MODES,
 } from '../src/puzzle.js';
 
-test('getAllCodes returns expected permutation counts for 3 and 4 digits', () => {
-  assert.equal(getAllCodes(3).length, 720);
-  assert.equal(getAllCodes(4).length, 5040);
+test('mode and difficulty helpers match Section 2 export contract', () => {
+  assert.deepEqual(MODES, ['classic', 'repeats', 'redacted', 'ultimate']);
+  assert.deepEqual(DIFFICULTIES, ['easy', 'medium', 'hard', 'nightmare']);
+  assert.deepEqual(MAX_HINTS_BY_DIFFICULTY, {
+    easy: 2,
+    medium: 1,
+    hard: 0,
+    nightmare: 0,
+  });
+
+  assert.equal(getMaxHints('easy'), 2);
+  assert.equal(getMaxHints('medium'), 1);
+  assert.equal(getMaxHints('hard'), 0);
+  assert.equal(getMaxHints('nightmare'), 0);
+  assert.equal(getMaxHints('easy', 'ultimate'), 0);
+
+  assert.equal(allowsRepeatedDigits('classic'), false);
+  assert.equal(allowsRepeatedDigits('redacted'), false);
+  assert.equal(allowsRepeatedDigits('repeats'), true);
+  assert.equal(allowsRepeatedDigits('ultimate'), true);
+
+  assert.equal(isOneShotMode('hard', 'classic'), false);
+  assert.equal(isOneShotMode('nightmare', 'classic'), true);
+  assert.equal(isOneShotMode('easy', 'ultimate'), true);
+
+  assert.equal(hasLiarClue('medium', 'repeats'), false);
+  assert.equal(hasLiarClue('nightmare', 'redacted'), true);
+  assert.equal(hasLiarClue('medium', 'ultimate'), true);
 });
 
-test('screenshot reference clues resolve uniquely to [1, 7, 3]', () => {
+test('getAllCodes returns expected counts for distinct and repeated-digit spaces', () => {
+  assert.equal(getAllCodes(3).length, 720);
+  assert.equal(getAllCodes(4).length, 5040);
+  assert.equal(getAllCodes(3, false).length, 720);
+  assert.equal(getAllCodes(4, false).length, 5040);
+  assert.equal(getAllCodes(3, true).length, 1000);
+  assert.equal(getAllCodes(4, true).length, 10000);
+  assert.equal(getAllCodes(3, true), getAllCodes(3, true));
+});
+
+test('screenshot reference clues resolve uniquely to [1, 7, 3] and grade as Tier 1', () => {
   const clues = [
     { digits: [1, 6, 8], placed: 1, wrongPos: 0 },
     { digits: [9, 6, 7], placed: 0, wrongPos: 1 },
@@ -27,6 +71,33 @@ test('screenshot reference clues resolve uniquely to [1, 7, 3]', () => {
 
   const solutions = findSolutions(clues, 3);
   assert.deepEqual(solutions, [[1, 7, 3]]);
+
+  const grade = gradePuzzle(clues, 3);
+  assert.equal(grade.tier, 1);
+  assert.equal(grade.hypotheses, 0);
+});
+
+test('gradePuzzle uses wrongPos === 0 cross-position elimination and grades Tier 2 hard puzzles', () => {
+  const wrongPosZeroClues = [
+    { digits: [4, 5, 6], placed: 0, wrongPos: 0 },
+    { digits: [7, 8, 9], placed: 0, wrongPos: 0 },
+    { digits: [1, 2, 0], placed: 2, wrongPos: 0 },
+    { digits: [3, 4, 5], placed: 0, wrongPos: 1 },
+    { digits: [4, 3, 5], placed: 0, wrongPos: 1 },
+  ];
+  assert.deepEqual(findSolutions(wrongPosZeroClues, 3), [[1, 2, 3]]);
+  assert.equal(gradePuzzle(wrongPosZeroClues, 3).tier, 1);
+
+  const hardClues = [
+    { digits: [1, 4, 8], placed: 1, wrongPos: 1 },
+    { digits: [3, 1, 8], placed: 0, wrongPos: 1 },
+    { digits: [9, 2, 0], placed: 0, wrongPos: 1 },
+    { digits: [0, 1, 9], placed: 0, wrongPos: 1 },
+  ];
+  assert.deepEqual(findSolutions(hardClues, 3), [[2, 4, 1]]);
+  const hardGrade = gradePuzzle(hardClues, 3);
+  assert.ok(hardGrade.tier >= 2);
+  assert.ok(hardGrade.hypotheses >= 1);
 });
 
 test('evaluateGuess handles exact, misplaced, none right, and repeated digits', () => {
@@ -40,32 +111,68 @@ test('evaluateGuess handles exact, misplaced, none right, and repeated digits', 
   assert.deepEqual(evaluateGuess([1, 7, 3], [1, 1, 1]), { placed: 1, wrongPos: 0 });
   assert.deepEqual(evaluateGuess([1, 7, 3], [7, 0, 7]), { placed: 0, wrongPos: 1 });
   assert.deepEqual(evaluateGuess([1, 7, 3], [3, 7, 7]), { placed: 1, wrongPos: 1 });
+  assert.deepEqual(evaluateGuess([2, 2, 5], [2, 5, 2]), { placed: 1, wrongPos: 2 });
 });
 
-test('formatClueFeedback formats feedback strings cleanly', () => {
+test('clueMatchesCode handles normal, ambiguous, and redacted clues with repeat rules', () => {
+  // Ambiguous clue: total match
+  const ambClue = { digits: [1, 2, 3], placed: 0, wrongPos: 2, total: 2, ambiguous: true };
+  assert.equal(clueMatchesCode([1, 2, 9], ambClue, false), true);
+  assert.equal(clueMatchesCode([3, 1, 9], ambClue, false), true);
+  assert.equal(clueMatchesCode([1, 8, 9], ambClue, false), false);
+
+  // Redacted clue with !allowRepeats: hidden digit cannot equal visible digits (1 or 2)
+  const redClue = { digits: [1, 2, 9], placed: 3, wrongPos: 0, total: 3, redactedIndex: 2 };
+  assert.equal(clueMatchesCode([1, 2, 7], redClue, false), true);
+  assert.equal(clueMatchesCode([1, 2, 2], redClue, false), false);
+  assert.equal(clueMatchesCode([1, 2, 2], redClue, true), true);
+});
+
+test('formatClueFeedback, formatTrueClueFeedback, and formatAttemptFeedback format cleanly', () => {
   assert.equal(formatClueFeedback({ placed: 0, wrongPos: 0 }), 'None right');
   assert.equal(formatClueFeedback({ placed: 1, wrongPos: 0 }), '1 placed, 0 wrong pos');
   assert.equal(formatClueFeedback({ placed: 0, wrongPos: 2 }), '0 placed, 2 wrong pos');
-});
+  assert.equal(formatClueFeedback({ ambiguous: true, total: 2 }), '2 right');
+  assert.equal(formatClueFeedback({ ambiguous: true, total: 0 }), 'None right');
 
-test('formatAttemptFeedback hides digit-match details in hard mode only', () => {
+  assert.equal(
+    formatTrueClueFeedback({ placed: 1, wrongPos: 0, truePlaced: 0, trueWrongPos: 2, ambiguous: false }),
+    '0 placed, 2 wrong pos'
+  );
+  assert.equal(
+    formatTrueClueFeedback({ placed: 1, wrongPos: 0, truePlaced: 1, trueWrongPos: 1, ambiguous: true }),
+    '2 right'
+  );
+
   assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 0 }, 'easy'), '1 placed, 0 wrong pos');
   assert.equal(formatAttemptFeedback({ placed: 0, wrongPos: 0 }, 'medium'), 'None right');
   assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 2 }, 'medium'), '1 placed, 2 wrong pos');
-
   assert.equal(formatAttemptFeedback({ placed: 0, wrongPos: 0 }, 'hard'), 'Wrong');
-  assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 2 }, 'hard'), 'Wrong');
-  assert.equal(formatAttemptFeedback({ placed: 2, wrongPos: 0 }, 'hard'), 'Wrong');
+  assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 2 }, 'nightmare', 'classic'), 'Wrong');
+  assert.equal(formatAttemptFeedback({ placed: 1, wrongPos: 2 }, 'easy', 'ultimate'), 'Wrong');
 });
 
-function assertValidPuzzleBatch(length, difficulty, count, minClues, maxClues) {
+function assertStandardPuzzleBatch(length, difficulty, mode, count, minClues, maxClues) {
+  const allowRepeats = allowsRepeatedDigits(mode);
+  const expectRedacted = mode === 'redacted';
+  let sawRepeatSecret = false;
+
   for (let i = 0; i < count; i++) {
-    const puzzle = generatePuzzle(length, difficulty);
+    const puzzle = generatePuzzle(length, difficulty, mode);
 
     assert.equal(puzzle.length, length);
+    assert.equal(puzzle.mode, mode);
     assert.equal(puzzle.difficulty, difficulty);
+    assert.equal(puzzle.allowRepeats, allowRepeats);
+    assert.equal(puzzle.hasLiar, false);
+    assert.equal(puzzle.oneShot, false);
+    assert.equal(puzzle.liarIndex, null);
     assert.equal(puzzle.secret.length, length);
-    assert.equal(new Set(puzzle.secret).size, length, 'secret must have distinct digits');
+
+    if (new Set(puzzle.secret).size < length) sawRepeatSecret = true;
+    if (!allowRepeats) {
+      assert.equal(new Set(puzzle.secret).size, length, 'secret must have distinct digits');
+    }
     for (const d of puzzle.secret) {
       assert.ok(Number.isInteger(d) && d >= 0 && d <= 9);
     }
@@ -75,77 +182,213 @@ function assertValidPuzzleBatch(length, difficulty, count, minClues, maxClues) {
       `expected clue count in [${minClues}, ${maxClues}], got ${puzzle.clues.length}`
     );
 
+    const shownDigits = new Set();
+    let redactedCount = 0;
     for (const clue of puzzle.clues) {
       assert.equal(clue.digits.length, length);
-      assert.equal(new Set(clue.digits).size, length, 'clue must have distinct digits');
+      if (!allowRepeats) {
+        assert.equal(new Set(clue.digits).size, length, 'clue must have distinct digits');
+      }
       assert.notDeepEqual(clue.digits, puzzle.secret, 'clue must not equal secret');
+      assert.equal(clue.isLiar, false);
+      assert.equal(clue.ambiguous, false);
+      assert.equal(clue.total, clue.placed + clue.wrongPos);
+      assert.equal(clue.truePlaced, clue.placed);
+      assert.equal(clue.trueWrongPos, clue.wrongPos);
       const expected = evaluateGuess(puzzle.secret, clue.digits);
       assert.equal(clue.placed, expected.placed);
       assert.equal(clue.wrongPos, expected.wrongPos);
+      if (clue.redactedIndex !== null) {
+        assert.ok(clue.redactedIndex >= 0 && clue.redactedIndex < length);
+        redactedCount++;
+      }
+      for (const d of clue.digits) shownDigits.add(d);
+    }
+
+    if (expectRedacted) {
+      if (length === 3) assert.equal(redactedCount, 1);
+      else assert.ok(redactedCount >= 1 && redactedCount <= 2);
+    } else {
+      assert.equal(redactedCount, 0);
     }
 
     if (difficulty === 'easy') {
-      assert.ok(
-        puzzle.clues.some((c) => c.placed === 0 && c.wrongPos === 0),
-        'easy puzzles must include a None right clue'
-      );
-      assert.ok(
-        puzzle.clues.some((c) => c.placed >= 1),
-        'easy puzzles must include at least one placed digit clue'
-      );
+      if (mode === 'classic') {
+        assert.ok(puzzle.secret.every((d) => shownDigits.has(d)));
+        assert.equal(puzzle.grade.tier, 1, 'classic easy puzzles must be Tier 1');
+      }
+      assert.ok(puzzle.clues.some((c) => c.placed === 0 && c.wrongPos === 0));
+      assert.ok(puzzle.clues.some((c) => c.placed >= 1));
+      assert.ok(puzzle.clues.some((c) => c.wrongPos >= 1));
     } else if (difficulty === 'medium') {
+      if (mode === 'classic') {
+        assert.ok(puzzle.secret.every((d) => shownDigits.has(d)));
+        const maxHyp = length === 3 ? 4 : 6;
+        assert.ok(puzzle.grade.tier <= 2 && puzzle.grade.hypotheses <= maxHyp);
+      }
       for (const c of puzzle.clues) {
-        assert.ok(c.placed < length - 1, 'medium puzzles must not include near-complete placed clues');
+        assert.ok(c.placed > 0 || c.wrongPos > 0);
+        assert.ok(c.placed < length - 1);
         assert.notEqual(c.placed + c.wrongPos, length);
       }
-      assert.ok(
-        puzzle.clues.some((c) => c.wrongPos >= 1),
-        'medium puzzles must include at least one wrongPos clue'
-      );
+      assert.ok(puzzle.clues.some((c) => c.placed >= 1));
+      assert.ok(puzzle.clues.some((c) => c.wrongPos >= 1));
     } else if (difficulty === 'hard') {
       for (const c of puzzle.clues) {
-        assert.ok(c.placed > 0 || c.wrongPos > 0, 'hard puzzles must not include None right clues');
-        assert.ok(c.placed <= 1, 'hard puzzles must have at most 1 placed digit per clue');
+        assert.ok(c.placed > 0 || c.wrongPos > 0);
+        assert.ok(c.placed <= 1);
         assert.notEqual(c.placed + c.wrongPos, length);
+      }
+      if (mode === 'classic') {
+        const minHyp = length === 3 ? 4 : 6;
+        assert.ok(puzzle.grade.tier >= 2 && puzzle.grade.hypotheses >= minHyp);
       }
     }
 
-    const solutions = findSolutions(puzzle.clues, length);
+    const solutions = findSolutions(puzzle.clues, length, { allowRepeats });
     assert.deepEqual(solutions, [puzzle.secret], 'puzzle must have a unique solution');
 
-    // Non-redundancy: removing any single clue must leave multiple solutions
     for (let idx = 0; idx < puzzle.clues.length; idx++) {
       const without = puzzle.clues.filter((_, j) => j !== idx);
-      const altSolutions = findSolutions(without, length);
+      const altSolutions = findSolutions(without, length, { allowRepeats });
       assert.ok(
         altSolutions.length > 1,
-        `clue ${idx} was redundant for ${length}-digit ${difficulty} puzzle`
+        `clue ${idx} was redundant for ${length}-digit ${mode} ${difficulty}`
+      );
+    }
+  }
+
+  if (allowRepeats && count >= 20) {
+    assert.ok(sawRepeatSecret, `expected repeated-digit secrets in ${length}d ${mode} ${difficulty}`);
+  }
+}
+
+function assertNightmarePuzzleBatch(length, mode, count) {
+  const allowRepeats = allowsRepeatedDigits(mode);
+  const expectRedacted = mode === 'redacted' || mode === 'ultimate';
+
+  for (let i = 0; i < count; i++) {
+    const puzzle = generatePuzzle(length, mode === 'ultimate' ? 'easy' : 'nightmare', mode);
+
+    assert.equal(puzzle.length, length);
+    assert.equal(puzzle.mode, mode);
+    assert.equal(puzzle.difficulty, 'nightmare');
+    assert.equal(puzzle.allowRepeats, allowRepeats);
+    assert.equal(puzzle.hasLiar, true);
+    assert.equal(puzzle.oneShot, true);
+    assert.ok(puzzle.liarIndex >= 0 && puzzle.liarIndex < puzzle.clues.length);
+    if (!allowRepeats) {
+      assert.equal(new Set(puzzle.secret).size, length);
+    }
+
+    let liarCount = 0;
+    let ambCount = 0;
+    let redactedCount = 0;
+
+    puzzle.clues.forEach((clue, idx) => {
+      assert.equal(clue.digits.length, length);
+      if (!allowRepeats) {
+        assert.equal(new Set(clue.digits).size, length);
+      }
+      assert.ok(clue.placed <= 1, 'nightmare clues must have placed <= 1');
+      assert.ok(clue.placed + clue.wrongPos > 0, 'nightmare clues must not be None right');
+      assert.ok(clue.placed + clue.wrongPos < length, 'nightmare clues must not be all right');
+
+      const trueFb = evaluateGuess(puzzle.secret, clue.digits);
+      assert.equal(clue.truePlaced, trueFb.placed);
+      assert.equal(clue.trueWrongPos, trueFb.wrongPos);
+
+      if (clue.isLiar) {
+        liarCount++;
+        assert.equal(idx, puzzle.liarIndex);
+        assert.ok(clue.placed !== trueFb.placed || clue.wrongPos !== trueFb.wrongPos);
+        assert.equal(clue.ambiguous, false);
+        assert.equal(clue.redactedIndex, null);
+      } else {
+        assert.equal(clue.placed, trueFb.placed);
+        assert.equal(clue.wrongPos, trueFb.wrongPos);
+      }
+
+      if (clue.ambiguous) ambCount++;
+      if (clue.redactedIndex !== null) redactedCount++;
+    });
+
+    assert.equal(liarCount, 1);
+    assert.equal(ambCount, 2);
+    if (expectRedacted) {
+      if (length === 3) assert.equal(redactedCount, 1);
+      else assert.ok(redactedCount >= 1 && redactedCount <= 2);
+    } else {
+      assert.equal(redactedCount, 0);
+    }
+
+    // Liar uniqueness invariant
+    assert.equal(
+      findSolutions(puzzle.clues, length, { allowRepeats, liarCount: 0 }).length,
+      0,
+      'nightmare puzzle must have 0 solutions with liarCount: 0'
+    );
+    assert.deepEqual(
+      findSolutions(puzzle.clues, length, { allowRepeats, liarCount: 1 }),
+      [puzzle.secret],
+      'nightmare puzzle must resolve uniquely to [secret] with liarCount: 1'
+    );
+
+    // Honest clues must be non-redundant
+    for (let idx = 0; idx < puzzle.clues.length; idx++) {
+      if (idx === puzzle.liarIndex) continue;
+      const without = puzzle.clues.filter((_, j) => j !== idx);
+      const altSolutions = findSolutions(without, length, { allowRepeats, liarCount: 1 });
+      assert.ok(
+        altSolutions.length > 1,
+        `honest clue ${idx} was redundant for ${length}-digit ${mode} nightmare`
       );
     }
   }
 }
 
-test('generatePuzzle produces valid unique, non-redundant medium 3-digit puzzles', () => {
-  assertValidPuzzleBatch(3, 'medium', 50, 3, 5);
+test('classic mode backward-compat easy, medium, and hard batches', () => {
+  assertStandardPuzzleBatch(3, 'easy', 'classic', 20, 3, 5);
+  assertStandardPuzzleBatch(4, 'easy', 'classic', 15, 4, 6);
+  assertStandardPuzzleBatch(3, 'medium', 'classic', 30, 3, 5);
+  assertStandardPuzzleBatch(4, 'medium', 'classic', 20, 4, 6);
+  assertStandardPuzzleBatch(3, 'hard', 'classic', 20, 3, 6);
+  assertStandardPuzzleBatch(4, 'hard', 'classic', 15, 4, 7);
 });
 
-test('generatePuzzle produces valid unique, non-redundant medium 4-digit puzzles', () => {
-  assertValidPuzzleBatch(4, 'medium', 30, 4, 6);
+test('repeats mode easy, medium, and hard batches allow repeated digits', () => {
+  assertStandardPuzzleBatch(3, 'easy', 'repeats', 25, 3, 6);
+  assertStandardPuzzleBatch(4, 'easy', 'repeats', 20, 4, 7);
+  assertStandardPuzzleBatch(3, 'medium', 'repeats', 25, 3, 6);
+  assertStandardPuzzleBatch(4, 'medium', 'repeats', 20, 4, 7);
+  assertStandardPuzzleBatch(3, 'hard', 'repeats', 25, 3, 6);
+  assertStandardPuzzleBatch(4, 'hard', 'repeats', 20, 4, 8);
 });
 
-test('generatePuzzle produces valid easy puzzles for 3 and 4 digits', () => {
-  assertValidPuzzleBatch(3, 'easy', 20, 3, 5);
-  assertValidPuzzleBatch(4, 'easy', 15, 4, 6);
+test('redacted mode easy, medium, and hard batches preserve uniqueness across ? values', () => {
+  assertStandardPuzzleBatch(3, 'easy', 'redacted', 15, 3, 5);
+  assertStandardPuzzleBatch(4, 'easy', 'redacted', 15, 4, 6);
+  assertStandardPuzzleBatch(3, 'medium', 'redacted', 15, 3, 5);
+  assertStandardPuzzleBatch(4, 'medium', 'redacted', 15, 4, 6);
+  assertStandardPuzzleBatch(3, 'hard', 'redacted', 15, 3, 6);
+  assertStandardPuzzleBatch(4, 'hard', 'redacted', 15, 4, 7);
 });
 
-test('generatePuzzle produces valid hard puzzles for 3 and 4 digits', () => {
-  assertValidPuzzleBatch(3, 'hard', 20, 3, 6);
-  assertValidPuzzleBatch(4, 'hard', 15, 4, 7);
+test('nightmare and ultimate modes enforce liar uniqueness, ambiguous clues, and redaction', () => {
+  assertNightmarePuzzleBatch(3, 'classic', 15);
+  assertNightmarePuzzleBatch(4, 'classic', 10);
+  assertNightmarePuzzleBatch(3, 'repeats', 15);
+  assertNightmarePuzzleBatch(4, 'repeats', 10);
+  assertNightmarePuzzleBatch(3, 'redacted', 15);
+  assertNightmarePuzzleBatch(4, 'redacted', 10);
+  assertNightmarePuzzleBatch(3, 'ultimate', 15);
+  assertNightmarePuzzleBatch(4, 'ultimate', 10);
 });
 
-test('generatePuzzle rejects invalid difficulty values', () => {
-  assert.deepEqual(DIFFICULTIES, ['easy', 'medium', 'hard']);
-  assert.throws(() => generatePuzzle(3, 'extreme'), /Unsupported difficulty/);
+test('generatePuzzle validates length, difficulty, and mode', () => {
+  assert.throws(() => generatePuzzle(5, 'medium', 'classic'), /Unsupported padlock length/);
+  assert.throws(() => generatePuzzle(3, 'extreme', 'classic'), /Unsupported difficulty/);
+  assert.throws(() => generatePuzzle(3, 'medium', 'turbo'), /Unsupported mode/);
 });
 
 test('getHint reveals mismatched positions first and stops after MAX_HINTS_PER_CODE (2)', () => {

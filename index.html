@@ -4,16 +4,62 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Crack the Code — Padlock Logic Game</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 14V10a6 6 0 0 1 12 0v4' fill='none' stroke='%239ca8b8' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='6' y='13' width='20' height='15' rx='4' fill='%231d4ed8'/%3E%3Ccircle cx='16' cy='20.5' r='2' fill='%23ffffff'/%3E%3C/svg%3E"
+  />
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('crack-code-theme');
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolved = pref === 'light' || pref === 'dark' ? pref : (dark ? 'dark' : 'light');
+        document.documentElement.dataset.theme = resolved;
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+  />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <main class="page">
     <header class="page-header">
-      <h1>Crack the Code</h1>
-      <p class="subtitle">Use the logic clues (or test combinations) to unlock the vault.</p>
+      <div class="header-copy">
+        <h1>Crack the Code</h1>
+        <p class="subtitle">Deduce the combination from the clues or test on the dials</p>
+        <p class="header-credit">
+          All credit goes to clearwater022 ·
+          <a
+            href="https://github.com/clearwater022/crack-the-code-game"
+            target="_blank"
+            rel="noopener noreferrer"
+          >clearwater022/crack-the-code-game</a>
+        </p>
+      </div>
+      <button
+        type="button"
+        class="utility-btn theme-btn"
+        id="theme-btn"
+        aria-label="Theme: Auto"
+        title="Switch theme (Light, Dark, Auto)"
+      >
+        <svg id="theme-icon" class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="12" rx="2" />
+          <path d="M8 20h8M12 16v4" />
+        </svg>
+        <span id="theme-label">Auto</span>
+      </button>
     </header>
 
-    <section class="vault-card" aria-label="Padlock code-cracking game">
+    <section class="vault-card" id="vault-card" data-stakes="standard" aria-label="Padlock code-cracking game">
       <div class="vault-main" id="vault-main">
         <!-- Left column: Interactive Padlock -->
         <div class="padlock-panel">
@@ -88,8 +134,8 @@
         <!-- Right column: Logic Clues & Tested Attempts -->
         <div class="clues-panel">
           <ul class="clues-list" id="clues-list" aria-label="Logic clues"></ul>
-          <p class="clues-hint-note">
-            All digits are unique &middot; Tap clue digits to cross out
+          <p class="clues-hint-note" id="clues-hint-note">
+            Unique digits · Tap clue digits to mark
           </p>
           <div class="attempts-log" id="attempts-log" hidden aria-live="polite">
             <div class="attempts-log-title">Tested combinations</div>
@@ -102,7 +148,10 @@
       <div class="status-bar" role="status" aria-live="polite">
         <div class="status-cell">
           <span class="status-label">Lock status</span>
-          <span class="status-value" id="lock-status-text">Locked</span>
+          <span class="status-value-row">
+            <span class="status-value" id="lock-status-text">Locked</span>
+            <span class="stakes-badge" id="stakes-badge" hidden>1 shot</span>
+          </span>
         </div>
         <div class="status-cell">
           <span class="status-label">Attempts</span>
@@ -114,8 +163,55 @@
         </div>
       </div>
 
+      <div class="mode-stats-bar" id="mode-stats-bar" aria-live="polite">
+        <span class="mode-stats-label" id="mode-stats-label">3-Digit Classic · Medium</span>
+        <span class="mode-stats-metrics" id="mode-stats-metrics">Mode cracked: 0 · No-hint: 0 · Best: — · Streak: 0</span>
+      </div>
+
       <!-- Controls -->
       <div class="controls-section">
+        <div class="mode-control">
+          <span class="control-label" id="mode-label">Mode</span>
+          <div class="mode-toggle" role="group" aria-labelledby="mode-label">
+            <button
+              type="button"
+              class="mode-option is-active"
+              id="mode-classic-btn"
+              data-mode="classic"
+              aria-pressed="true"
+            >
+              Classic
+            </button>
+            <button
+              type="button"
+              class="mode-option"
+              id="mode-repeats-btn"
+              data-mode="repeats"
+              aria-pressed="false"
+            >
+              Repeats
+            </button>
+            <button
+              type="button"
+              class="mode-option"
+              id="mode-redacted-btn"
+              data-mode="redacted"
+              aria-pressed="false"
+            >
+              Redacted
+            </button>
+            <button
+              type="button"
+              class="mode-option"
+              id="mode-ultimate-btn"
+              data-mode="ultimate"
+              aria-pressed="false"
+            >
+              Ultimate
+            </button>
+          </div>
+        </div>
+
         <div class="size-control">
           <span class="control-label" id="padlock-size-label">Padlock size</span>
           <div class="size-toggle" role="group" aria-labelledby="padlock-size-label">
@@ -170,6 +266,15 @@
             >
               Hard
             </button>
+            <button
+              type="button"
+              class="difficulty-option"
+              id="diff-nightmare-btn"
+              data-difficulty="nightmare"
+              aria-pressed="false"
+            >
+              Nightmare
+            </button>
           </div>
         </div>
 
@@ -187,8 +292,20 @@
     <!-- Utility Footer -->
     <footer class="utility-footer">
       <div class="utility-actions">
+        <button
+          type="button"
+          class="utility-btn"
+          id="scratchpad-btn"
+          aria-expanded="false"
+          aria-controls="scratchpad-drawer"
+        >
+          Scratchpad
+        </button>
         <button type="button" class="utility-btn" id="hint-btn">
-          Hint (2 left)
+          Hint (1 left)
+        </button>
+        <button type="button" class="utility-btn" id="reveal-btn">
+          Reveal code
         </button>
         <button type="button" class="utility-btn" id="sound-btn" aria-pressed="true">
           Sound: On
@@ -206,16 +323,29 @@
 
       <div class="hint-banner" id="hint-banner" hidden aria-live="polite"></div>
 
+      <section class="scratchpad-drawer" id="scratchpad-drawer" hidden aria-label="Smart scratchpad">
+        <div class="scratchpad-header">
+          <span class="scratchpad-title">Smart Scratchpad</span>
+          <button type="button" class="scratchpad-clear-btn" id="clear-notes-btn">
+            Clear notes
+          </button>
+        </div>
+        <div class="scratchpad-grid-wrap">
+          <div class="scratchpad-row scratchpad-global-row">
+            <span class="scratchpad-row-label">All</span>
+            <div class="scratchpad-cells" id="scratchpad-digits"></div>
+          </div>
+          <div class="scratchpad-slots" id="scratchpad-slots"></div>
+        </div>
+      </section>
+
       <section class="how-to-play" id="how-to-play" hidden>
         <h2>How to crack the vault</h2>
         <ul>
-          <li><strong>Unique digits:</strong> Every secret code uses distinct digits (0–9) with no repeats.</li>
-          <li><strong>Placed:</strong> Right digit in the exact right position.</li>
-          <li><strong>Wrong pos:</strong> Right digit, but in a different position.</li>
-          <li><strong>None right:</strong> None of those digits appear anywhere in the code.</li>
-          <li><strong>Difficulties:</strong> <em>Easy</em> includes direct placed clues and a "None right" anchor; <em>Medium</em> balances positional deduction with occasional "None right" clues and no near-complete placed clues; <em>Hard</em> omits "None right" clues, limits clues to at most 1 placed digit, and hides digit-match feedback on wrong attempts.</li>
-          <li><strong>Hints:</strong> You can use up to 2 hints per code to reveal a digit.</li>
-          <li><strong>Controls:</strong> Click arrows, drag or scroll the dials, type 0–9 with arrow keys, and tap clue tiles to cross out ruled-out digits.</li>
+          <li><strong>Modes:</strong> Classic uses unique digits; Repeats allows repeated digits; Redacted masks 1–2 clue digits as <code>?</code> until round end; Ultimate combines Repeats, Redacted, ambiguous <code>X right</code> clues, 1 lying clue, and 1-shot Nightmare stakes.</li>
+          <li><strong>Clue feedback:</strong> Placed = right digit and position; Wrong pos = right digit, different position; X right = total matching digits (position split hidden); None right = no digits appear in the code.</li>
+          <li><strong>Difficulties &amp; Nightmare:</strong> Easy (2 hints), Medium (1 hint), Hard (0 hints, hides attempt breakdown), and Nightmare (1-shot sudden death, 1 unknown lying clue, 2 ambiguous clues, 0 hints, 2-click <strong>Unlock</strong> confirmation; a wrong guess triggers <strong>Vault Lockdown</strong>).</li>
+          <li><strong>Smart Scratchpad &amp; Controls:</strong> Tap visible clue digits or the drawer's <code>0–9</code> strip to cycle neutral &rarr; out &rarr; in, track per-position candidates in the <code>D1–D4</code> slot grid, and flag a suspected lying clue with <strong>Liar?</strong>.</li>
         </ul>
       </section>
     </footer>

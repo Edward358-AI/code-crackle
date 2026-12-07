@@ -4,13 +4,21 @@ An interactive padlock code-cracking logic game built with vanilla HTML, CSS, an
 
 ## Features
 
-- **3-Digit & 4-Digit Modes:** Switch between classic 3-digit (720 combinations) and harder 4-digit (5,040 combinations) padlocks.
-- **Difficulty Levels:** Choose **Easy** (direct placed clues + a `None right` anchor), **Medium** (balanced positional deduction with occasional `None right` clues and no near-complete placed clues), or **Hard** (no `None right` clues, at most 1 placed digit per clue, and no digit-match feedback on wrong attempts).
+- **4 Game Modes × 3-Digit & 4-Digit Padlocks:**
+  - **Classic:** Unique digits (`720` for 3-digit; `5,040` for 4-digit).
+  - **Repeats:** Repeated digits allowed (`1,000` for 3-digit; `10,000` for 4-digit).
+  - **Redacted:** Unique digits with `1` (3-digit) or `1–2` (4-digit) clue tiles masked as `?` until round end.
+  - **Ultimate:** Pins difficulty to **Nightmare** and combines repeated digits, redacted `?` tiles, ambiguous `X right` clues, `1` unknown lying clue, and 1-shot sudden death.
+- **4 Calibrated Difficulty Levels:**
+  - **Easy (`2` hints):** Includes a `None right` anchor, `placed` and `wrong pos` clues, and direct step-by-step logic.
+  - **Medium (`1` hint):** Omits `None right` clues and requires cross-clue deduction.
+  - **Hard (`0` hints):** Limits clues to at most 1 `placed` digit and hides digit-match breakdown on wrong attempts.
+  - **Nightmare (`1` shot, `0` hints):** Crimson accent stakes, `1` unknown lying clue, `2` ambiguous `X right` clues, 2-click **Unlock** confirmation (`Confirm final guess?`), and **Vault Lockdown** on a wrong guess (exposing the secret, actual liar, and redacted `?` tiles).
+- **Theme Switcher (`Light | Dark | Auto`):** Switch between Light, Dark, and system-matched themes from the header without losing your chosen mode or Nightmare accent.
 - **Guaranteed Unique Puzzles:** Every generated puzzle has a mathematically verified unique solution with non-redundant clues.
-- **Tactile Padlock Dials:** Spin the tumblers by clicking the arrows, dragging vertically, scrolling with a mouse wheel, or using keyboard controls (`ArrowUp`/`ArrowDown`, `ArrowLeft`/`ArrowRight`, `0`–`9`, `Enter`).
-- **Interactive Scratchpad:** Tap any digit tile in the clues list to cross out ruled-out numbers across all clues.
-- **Combination Testing Log:** Wrong attempts record the exact clue-style feedback (`placed`, `wrong pos`, or `None right`) so you can test hypotheses.
-- **Hint & Sound Controls:** Reveal up to 2 digits per code when stuck, toggle Web Audio mechanical click/unlock sound effects, and track your total **Cracked** streak across sessions via `localStorage`.
+- **Tactile Padlock Dials:** Spin the tumblers by clicking arrows, dragging vertically, scrolling with a mouse wheel, or using keyboard controls (`ArrowUp`/`ArrowDown`, `ArrowLeft`/`ArrowRight`, `0`–`9`, `Backspace`, `Enter`).
+- **Smart Scratchpad & Input Guards:** Tap visible clue digits or the collapsible **Scratchpad** drawer's `0–9` strip to cycle `neutral → out → in`, track per-position candidates in the `D1–D4 × 0–9` slot grid, and flag suspected lying clues with **Liar?**. Duplicate-digit guard is automatically disabled in `Repeats` and `Ultimate` modes while keeping the already-tested guard active.
+- **Per-Mode Stats & Audio:** Toggle Web Audio mechanical click/unlock sound effects and track total cracked count, preferred theme/size/mode/difficulty, and per-mode cracked, no-hint, best attempts, and streak stats via `localStorage`.
 
 ## Running Locally
 

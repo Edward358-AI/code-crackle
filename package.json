@@ -5,6 +5,6 @@
   "private": true,
   "description": "Interactive padlock code-cracking logic game",
   "scripts": {
-    "test": "node --test tests/puzzle.test.js"
+    "test": "node --test tests/puzzle.test.js tests/state.test.js"
   }
 }
