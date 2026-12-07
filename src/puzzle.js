@@ -548,62 +548,70 @@ function runDirectPropagation(
     }
 
     if (usePairwise) {
-      for (let a = 0; a < clues.length; a++) {
-        const dA = clues[a].digits;
-        const uA = dA.filter((d) => possible.has(d) && !definite.has(d));
-        const rA =
-          clues[a].placed + clues[a].wrongPos - dA.filter((d) => definite.has(d)).length;
-        if (rA < 0 || rA > uA.length) return { contradiction: true };
+      const clueSummary = (clue) => {
+        const undecided = clue.digits.filter((d) => possible.has(d) && !definite.has(d));
+        const remHits =
+          clue.placed + clue.wrongPos - clue.digits.filter((d) => definite.has(d)).length;
+        return { undecided, remHits, set: new Set(undecided) };
+      };
+      const commitPairDiff = (inDigits, outDigits) => {
+        let mutated = false;
+        for (const d of inDigits) {
+          if (!definite.has(d)) {
+            definite.add(d);
+            mutated = true;
+          }
+        }
+        for (const d of outDigits) {
+          if (eliminateDigit(d)) mutated = true;
+        }
+        return mutated;
+      };
 
-        const setA = new Set(uA);
-        const remNeeded = length - definite.size;
+      for (let a = 0; a < clues.length; a++) {
+        let infoA = clueSummary(clues[a]);
+        if (infoA.remHits < 0 || infoA.remHits > infoA.undecided.length) {
+          return { contradiction: true };
+        }
 
         for (let b = a + 1; b < clues.length; b++) {
-          const dB = clues[b].digits;
-          const uB = dB.filter((d) => possible.has(d) && !definite.has(d));
-          const rB =
-            clues[b].placed + clues[b].wrongPos - dB.filter((d) => definite.has(d)).length;
-          if (rB < 0 || rB > uB.length) return { contradiction: true };
+          const infoB = clueSummary(clues[b]);
+          if (infoB.remHits < 0 || infoB.remHits > infoB.undecided.length) {
+            return { contradiction: true };
+          }
 
-          const setB = new Set(uB);
-          const onlyA = uA.filter((d) => !setB.has(d));
-          const onlyB = uB.filter((d) => !setA.has(d));
-          const interCount = uA.length - onlyA.length;
+          const onlyA = infoA.undecided.filter((d) => !infoB.set.has(d));
+          const onlyB = infoB.undecided.filter((d) => !infoA.set.has(d));
+          const interCount = infoA.undecided.length - onlyA.length;
+          const remNeeded = length - definite.size;
+          let pairMutated = false;
 
           if (interCount === 0) {
-            if (rA + rB > remNeeded) return { contradiction: true };
-            if (rA + rB === remNeeded) {
+            if (infoA.remHits + infoB.remHits > remNeeded) return { contradiction: true };
+            if (infoA.remHits + infoB.remHits === remNeeded) {
               for (const d of [...possible]) {
-                if (!definite.has(d) && !setA.has(d) && !setB.has(d) && eliminateDigit(d)) {
-                  changed = true;
+                if (!definite.has(d) && !infoA.set.has(d) && !infoB.set.has(d) && eliminateDigit(d)) {
+                  pairMutated = true;
                 }
               }
             }
           }
 
-          if (rA - rB > onlyA.length || rB - rA > onlyB.length) {
+          if (infoA.remHits - infoB.remHits > onlyA.length || infoB.remHits - infoA.remHits > onlyB.length) {
             return { contradiction: true };
           }
-          if (rA - rB === onlyA.length) {
-            for (const d of onlyA) {
-              if (!definite.has(d)) {
-                definite.add(d);
-                changed = true;
-              }
-            }
-            for (const d of onlyB) {
-              if (eliminateDigit(d)) changed = true;
-            }
+          if (infoA.remHits - infoB.remHits === onlyA.length && commitPairDiff(onlyA, onlyB)) {
+            pairMutated = true;
           }
-          if (rB - rA === onlyB.length) {
-            for (const d of onlyB) {
-              if (!definite.has(d)) {
-                definite.add(d);
-                changed = true;
-              }
-            }
-            for (const d of onlyA) {
-              if (eliminateDigit(d)) changed = true;
+          if (infoB.remHits - infoA.remHits === onlyB.length && commitPairDiff(onlyB, onlyA)) {
+            pairMutated = true;
+          }
+
+          if (pairMutated) {
+            changed = true;
+            infoA = clueSummary(clues[a]);
+            if (infoA.remHits < 0 || infoA.remHits > infoA.undecided.length) {
+              return { contradiction: true };
             }
           }
         }
