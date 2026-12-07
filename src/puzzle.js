@@ -419,7 +419,8 @@ function runDirectPropagation(
   initPossible,
   initDefinite,
   initPosAllowed,
-  initKnownPos
+  initKnownPos,
+  usePairwise = false
 ) {
   const possible = new Set(initPossible ?? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   const definite = new Set(initDefinite ?? []);
@@ -540,6 +541,69 @@ function runDirectPropagation(
           for (let j = 0; j < length; j++) {
             if (j !== i && posAllowed[j].delete(d)) {
               changed = true;
+            }
+          }
+        }
+      }
+    }
+
+    if (usePairwise) {
+      for (let a = 0; a < clues.length; a++) {
+        const dA = clues[a].digits;
+        const uA = dA.filter((d) => possible.has(d) && !definite.has(d));
+        const rA =
+          clues[a].placed + clues[a].wrongPos - dA.filter((d) => definite.has(d)).length;
+        if (rA < 0 || rA > uA.length) return { contradiction: true };
+
+        const setA = new Set(uA);
+        const remNeeded = length - definite.size;
+
+        for (let b = a + 1; b < clues.length; b++) {
+          const dB = clues[b].digits;
+          const uB = dB.filter((d) => possible.has(d) && !definite.has(d));
+          const rB =
+            clues[b].placed + clues[b].wrongPos - dB.filter((d) => definite.has(d)).length;
+          if (rB < 0 || rB > uB.length) return { contradiction: true };
+
+          const setB = new Set(uB);
+          const onlyA = uA.filter((d) => !setB.has(d));
+          const onlyB = uB.filter((d) => !setA.has(d));
+          const interCount = uA.length - onlyA.length;
+
+          if (interCount === 0) {
+            if (rA + rB > remNeeded) return { contradiction: true };
+            if (rA + rB === remNeeded) {
+              for (const d of [...possible]) {
+                if (!definite.has(d) && !setA.has(d) && !setB.has(d) && eliminateDigit(d)) {
+                  changed = true;
+                }
+              }
+            }
+          }
+
+          if (rA - rB > onlyA.length || rB - rA > onlyB.length) {
+            return { contradiction: true };
+          }
+          if (rA - rB === onlyA.length) {
+            for (const d of onlyA) {
+              if (!definite.has(d)) {
+                definite.add(d);
+                changed = true;
+              }
+            }
+            for (const d of onlyB) {
+              if (eliminateDigit(d)) changed = true;
+            }
+          }
+          if (rB - rA === onlyB.length) {
+            for (const d of onlyB) {
+              if (!definite.has(d)) {
+                definite.add(d);
+                changed = true;
+              }
+            }
+            for (const d of onlyA) {
+              if (eliminateDigit(d)) changed = true;
             }
           }
         }
@@ -677,6 +741,91 @@ export function gradePuzzle(clues, length) {
     return { tier: 2, directRounds: state.rounds, hypotheses };
   }
   return { tier: 3, directRounds: state.rounds, hypotheses };
+}
+
+function hasMoveOneDisjointSum(clues, length) {
+  for (let a = 0; a < clues.length; a++) {
+    const setA = new Set(clues[a].digits);
+    const tA = clues[a].placed + clues[a].wrongPos;
+    for (let b = a + 1; b < clues.length; b++) {
+      const tB = clues[b].placed + clues[b].wrongPos;
+      if (tA + tB !== length) continue;
+      let shared = false;
+      for (const d of clues[b].digits) {
+        if (setA.has(d)) {
+          shared = true;
+          break;
+        }
+      }
+      if (!shared) return true;
+    }
+  }
+  return false;
+}
+
+function hasMultipleDigitSets(clues, length) {
+  const clueSpecs = clues.map((c) => {
+    let mask = 0;
+    for (const d of c.digits) mask |= 1 << d;
+    return { mask, total: c.placed + c.wrongPos };
+  });
+
+  let count = 0;
+  function dfs(start, depth, mask) {
+    if (depth === length) {
+      for (let i = 0; i < clueSpecs.length; i++) {
+        if (POPCOUNT_10[mask & clueSpecs[i].mask] !== clueSpecs[i].total) return;
+      }
+      count++;
+      return;
+    }
+    for (let d = start; d <= 9; d++) {
+      dfs(d + 1, depth + 1, mask | (1 << d));
+      if (count >= 2) return;
+    }
+  }
+
+  dfs(0, 0, 0);
+  return count >= 2;
+}
+
+/**
+ * Inspect Classic Hard structural properties (pairwise collapse, digit/slot interplay, move-1 disjoint sum).
+ */
+export function analyzeClassicHardBoard(clues, length) {
+  const pairState = runDirectPropagation(clues, length, null, null, null, null, true);
+  const pairSolved = !pairState.contradiction && pairState.solved;
+  const pairDigitsSolved = !pairState.contradiction && pairState.definite.size === length;
+  const multipleDigitSets = hasMultipleDigitSets(clues, length);
+  const hasDisjointSum = hasMoveOneDisjointSum(clues, length);
+  const tightClues =
+    clues.length <= (length === 3 ? 4 : 5) &&
+    clues.filter((c) => c.placed === 1).length <= 1;
+
+  const passesInterplay = !pairState.contradiction && !pairSolved && !pairDigitsSolved && multipleDigitSets;
+  const passesStrict = passesInterplay && !hasDisjointSum && tightClues;
+  const tier = passesStrict ? 'strict' : passesInterplay ? 'interplay' : 'classic';
+
+  return {
+    pairDigitsSolved,
+    pairSolved,
+    multipleDigitSets,
+    hasDisjointSum,
+    tightClues,
+    tier,
+  };
+}
+
+function passesClassicHardProfile(clues, length, profile) {
+  if (profile === 'classic') return true;
+  const analysis = analyzeClassicHardBoard(clues, length);
+  if (profile === 'interplay') {
+    return analysis.tier === 'interplay' || analysis.tier === 'strict';
+  }
+  if (profile === 'strict') {
+    return analysis.tier === 'strict';
+  }
+  return true;
 }
 
 function shuffleInPlace(arr, rng = Math.random) {
@@ -1443,9 +1592,32 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
 
   const useClassicGrade = !allowRepeats;
   const config = getDifficultyConfig(length, effectiveDifficulty, useClassicGrade);
-  let fallbackPuzzle = null;
+  const isClassicHard = mode === 'classic' && effectiveDifficulty === 'hard';
+  let hardProfile = 'classic';
+  if (isClassicHard) {
+    const requestedProfile = options.hardProfile;
+    if (
+      requestedProfile === 'classic' ||
+      requestedProfile === 'interplay' ||
+      requestedProfile === 'strict'
+    ) {
+      hardProfile = requestedProfile;
+    } else {
+      const r = rng();
+      hardProfile = r < 0.30 ? 'classic' : r < 0.75 ? 'interplay' : 'strict';
+    }
+  }
 
-  for (let attempt = 0; attempt < 100; attempt++) {
+  const maxAttempts =
+    isClassicHard && hardProfile === 'strict'
+      ? 180
+      : isClassicHard && hardProfile === 'interplay'
+        ? 140
+        : 100;
+  let fallbackPuzzle = null;
+  let interplayFallback = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const secretIdx = Math.floor(rng() * allCodes.length);
     const secret = allCodes[secretIdx].slice();
     // Repdigit secrets ([d,d,d]) have 0 wrongPos for every clue, so skip early when wrongPos >= 1 is required
@@ -1501,19 +1673,45 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
       clues,
     };
 
-    if (!fallbackPuzzle && clues.length >= config.minAccepted && clues.length <= config.maxAccepted) {
+    const inAcceptedRange = clues.length >= config.minAccepted && clues.length <= config.maxAccepted;
+    if (!fallbackPuzzle && inAcceptedRange) {
       fallbackPuzzle = puzzle;
+    }
+
+    if (isClassicHard && hardProfile !== 'classic') {
+      if (
+        hardProfile === 'strict' &&
+        !interplayFallback &&
+        inAcceptedRange &&
+        passesClassicHardProfile(clues, length, 'interplay')
+      ) {
+        interplayFallback = puzzle;
+      }
+      if (!passesClassicHardProfile(clues, length, hardProfile)) {
+        continue;
+      }
+      if (hardProfile === 'strict' && inAcceptedRange) {
+        return puzzle;
+      }
+      const strictMatch = clues.length >= config.idealMin && clues.length <= config.idealMax;
+      if ((attempt < 45 && strictMatch) || (attempt >= 45 && inAcceptedRange)) {
+        return puzzle;
+      }
+      continue;
     }
 
     const strictMatch = clues.length >= config.idealMin && clues.length <= config.idealMax;
     if (attempt < 30 && strictMatch) {
       return puzzle;
     }
-    if (attempt >= 30 && clues.length >= config.minAccepted && clues.length <= config.maxAccepted) {
+    if (attempt >= 30 && inAcceptedRange) {
       return puzzle;
     }
   }
 
+  if (interplayFallback) {
+    return interplayFallback;
+  }
   if (fallbackPuzzle) {
     return fallbackPuzzle;
   }

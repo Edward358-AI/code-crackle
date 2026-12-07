@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   allowsRepeatedDigits,
+  analyzeClassicHardBoard,
   clueMatchesCode,
   DIFFICULTIES,
   evaluateGuess,
@@ -472,4 +473,69 @@ test('4-digit ultimate enforces quiet 3-clue liar traps, ambiguous disguises, an
   assert.ok(ambLiars >= 1, `expected >= 1 ambiguous liar, got ${ambLiars}`);
   assert.ok(loudPlainLiars <= Math.ceil(plainLiars * 0.6), `too many 3-right plain liars: ${loudPlainLiars}/${plainLiars}`);
   assert.ok(plainRowSum / 30 >= 3, `expected >= 3 plain rows avg, got ${plainRowSum / 30}`);
+});
+
+test('analyzeClassicHardBoard and 30/45/25 Classic Hard profiles enforce interplay and strict rules', () => {
+  // Pairwise-collapsible disjoint-sum board (secret 4261) vs multi-digit-set interplay board (secret 2185)
+  const collapsibleBoard = [
+    { digits: [0, 5, 1, 9], placed: 0, wrongPos: 1 },
+    { digits: [5, 6, 4, 9], placed: 0, wrongPos: 2 },
+    { digits: [6, 1, 9, 8], placed: 0, wrongPos: 2 },
+    { digits: [3, 8, 9, 4], placed: 0, wrongPos: 1 },
+    { digits: [3, 2, 4, 0], placed: 1, wrongPos: 1 },
+  ];
+  const collapsedAnalysis = analyzeClassicHardBoard(collapsibleBoard, 4);
+  assert.equal(collapsedAnalysis.pairDigitsSolved, true);
+  assert.equal(collapsedAnalysis.pairSolved, true);
+  assert.equal(collapsedAnalysis.hasDisjointSum, true);
+  assert.equal(collapsedAnalysis.tier, 'classic');
+
+  const interplayBoard = [
+    { digits: [5, 7, 3, 6], placed: 0, wrongPos: 1 },
+    { digits: [8, 6, 2, 7], placed: 0, wrongPos: 2 },
+    { digits: [1, 8, 9, 5], placed: 1, wrongPos: 2 },
+    { digits: [7, 3, 4, 2], placed: 0, wrongPos: 1 },
+    { digits: [1, 8, 4, 0], placed: 0, wrongPos: 2 },
+  ];
+  const interplayAnalysis = analyzeClassicHardBoard(interplayBoard, 4);
+  assert.equal(interplayAnalysis.pairDigitsSolved, false);
+  assert.equal(interplayAnalysis.multipleDigitSets, true);
+  assert.equal(interplayAnalysis.hasDisjointSum, true);
+  assert.equal(interplayAnalysis.tier, 'interplay');
+
+  const rng = mulberry32(987654);
+  for (const len of [3, 4]) {
+    for (let i = 0; i < 10; i++) {
+      const pInterplay = generatePuzzle(len, 'hard', 'classic', { rng, hardProfile: 'interplay' });
+      assert.deepEqual(findSolutions(pInterplay.clues, len), [pInterplay.secret]);
+      const aInter = analyzeClassicHardBoard(pInterplay.clues, len);
+      assert.equal(aInter.pairDigitsSolved, false);
+      assert.equal(aInter.multipleDigitSets, true);
+      assert.ok(aInter.tier === 'interplay' || aInter.tier === 'strict');
+
+      const pStrict = generatePuzzle(len, 'hard', 'classic', { rng, hardProfile: 'strict' });
+      assert.deepEqual(findSolutions(pStrict.clues, len), [pStrict.secret]);
+      const aStrict = analyzeClassicHardBoard(pStrict.clues, len);
+      assert.equal(aStrict.pairDigitsSolved, false);
+      assert.equal(aStrict.multipleDigitSets, true);
+      assert.equal(aStrict.hasDisjointSum, false);
+      assert.equal(aStrict.tightClues, true);
+      assert.equal(aStrict.tier, 'strict');
+    }
+  }
+
+  // Unforced Classic Hard rolls a mix of classic, interplay, and strict tiers under 50ms avg
+  const counts = { classic: 0, interplay: 0, strict: 0 };
+  const t0 = performance.now();
+  const sampleSize = 60;
+  for (let i = 0; i < sampleSize; i++) {
+    const p = generatePuzzle(4, 'hard', 'classic', { rng });
+    assert.deepEqual(findSolutions(p.clues, 4), [p.secret]);
+    const analysis = analyzeClassicHardBoard(p.clues, 4);
+    counts[analysis.tier]++;
+  }
+  const avgMs = (performance.now() - t0) / sampleSize;
+  assert.ok(avgMs < 50, `expected 4-digit Classic Hard avg < 50ms, got ${avgMs.toFixed(2)}ms`);
+  assert.ok(counts.interplay + counts.strict >= Math.floor(sampleSize * 0.55), `expected >= 55% interplay+strict, got ${JSON.stringify(counts)}`);
+  assert.ok(counts.strict >= Math.floor(sampleSize * 0.10), `expected >= 10% strict, got ${JSON.stringify(counts)}`);
 });
