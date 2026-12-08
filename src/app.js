@@ -56,6 +56,7 @@ import {
   playUnlock,
   setMuted,
 } from './sound.js';
+import { createSyncManager } from './sync.js';
 
 const storage = typeof localStorage !== 'undefined' ? localStorage : null;
 const initialPrefs = loadPrefs(storage);
@@ -135,6 +136,7 @@ const state = {
   confirmUnlock: false,
   confirmReveal: false,
   confirmReset: false,
+  confirmResetCloud: false,
   hintsUsed: 0,
   digitMarks: new Map(),
   tileMarks: new Map(),
@@ -158,11 +160,6 @@ let shareCopyTimeoutId = null;
 const vaultCardEl = document.getElementById('vault-card');
 const vaultMainEl = document.getElementById('vault-main');
 const padlockEl = document.getElementById('padlock');
-const padlockShackleEl = document.getElementById('padlock-shackle');
-const shackleOutlineEl = document.getElementById('shackle-outline');
-const shackleMetalEl = document.getElementById('shackle-metal');
-const shackleHighlightEl = document.getElementById('shackle-highlight');
-const shackleNotchEl = document.getElementById('shackle-notch');
 const dialsContainerEl = document.getElementById('padlock-dials');
 const cluesListEl = document.getElementById('clues-list');
 const cluesHintNoteEl = document.getElementById('clues-hint-note');
@@ -256,7 +253,16 @@ const saveCodeInputEl = document.getElementById('save-code-input');
 const exportSaveBtn = document.getElementById('export-save-btn');
 const importSaveBtn = document.getElementById('import-save-btn');
 const settingsStatusEl = document.getElementById('settings-status');
+const resetCloudBtn = document.getElementById('reset-cloud-btn');
 const resetDataBtn = document.getElementById('reset-data-btn');
+const cloudSyncSectionEl = document.getElementById('cloud-sync-section');
+const cloudSignedOutEl = document.getElementById('cloud-signed-out');
+const googleSigninBtnEl = document.getElementById('google-signin-btn');
+const cloudSignedInEl = document.getElementById('cloud-signed-in');
+const cloudAccountLabelEl = document.getElementById('cloud-account-label');
+const cloudSyncStatusEl = document.getElementById('cloud-sync-status');
+const cloudSyncNowBtn = document.getElementById('cloud-sync-now-btn');
+const cloudSignoutBtn = document.getElementById('cloud-signout-btn');
 
 const themeMediaQuery =
   typeof window !== 'undefined' && window.matchMedia
@@ -352,7 +358,7 @@ function serializeCurrentDailyEntry() {
   };
 }
 
-function persistDailyProgress() {
+function persistDailyProgress(shouldSync = true) {
   if (state.view !== 'daily' || !state.dailyDateKey) return;
   state.dailyStore = {
     ...state.dailyStore,
@@ -362,7 +368,65 @@ function persistDailyProgress() {
     },
   };
   saveDailyStore(storage, state.dailyStore);
+  if (shouldSync) sync.schedulePush();
 }
+
+function reloadStateFromStorage({ restartFreeplay = false } = {}) {
+  const prefs = loadPrefs(storage);
+  state.cracked = loadCrackedCount(storage);
+  state.stats = loadStats(storage);
+  state.dailyStore = loadDailyStore(storage);
+  state.settings = loadSettings(storage);
+
+  if (state.view === 'daily' || restartFreeplay) {
+    state.size = prefs.size;
+    state.mode = prefs.mode;
+    state.difficulty = prefs.difficulty;
+    state.freeplaySnapshot = null;
+  }
+
+  applySettings();
+  if (state.view === 'daily') {
+    loadDailyRound(state.dailyDateKey);
+  } else if (restartFreeplay) {
+    startNewPuzzle(state.size, state.mode, state.difficulty);
+  } else {
+    renderStatus();
+    renderControls();
+  }
+  if (!archiveModalEl.hidden) renderArchiveList();
+  if (!statsModalEl.hidden) renderAllTimeStats();
+}
+
+function renderCloudSyncSection() {
+  const s = sync.getState();
+  cloudSyncSectionEl.hidden = !s.configured;
+  resetCloudBtn.hidden = !(s.configured && s.user);
+  if (!s.configured) return;
+
+  const signedIn = Boolean(s.user);
+  cloudSignedOutEl.hidden = signedIn;
+  cloudSignedInEl.hidden = !signedIn;
+  if (signedIn) {
+    cloudAccountLabelEl.textContent = s.user.email || s.user.name || 'Signed in';
+    cloudSyncStatusEl.textContent = s.status || 'Synced';
+    cloudSyncStatusEl.classList.toggle('is-error', Boolean(s.statusError));
+  } else {
+    if (s.statusError && s.status) {
+      setSettingsStatus(s.status, true);
+    }
+    if (isSettingsOpen() && googleSigninBtnEl.childElementCount === 0) {
+      sync.mountGoogleButton(googleSigninBtnEl);
+    }
+  }
+}
+
+const sync = createSyncManager({
+  storage,
+  getTodayKey: () => state.todayKey,
+  onRemoteApplied: () => reloadStateFromStorage(),
+  onStatusChange: () => renderCloudSyncSection(),
+});
 
 function saveFreeplaySnapshot() {
   if (!state.puzzle) return;
@@ -456,9 +520,18 @@ function buildDials(size) {
     drum.setAttribute('aria-valuemin', '0');
     drum.setAttribute('aria-valuemax', '9');
 
+    const prevSpan = document.createElement('span');
+    prevSpan.className = 'dial-peek dial-peek-top';
+    prevSpan.setAttribute('aria-hidden', 'true');
+
     const currSpan = document.createElement('span');
     currSpan.className = 'dial-current';
-    drum.append(currSpan);
+
+    const nextSpan = document.createElement('span');
+    nextSpan.className = 'dial-peek dial-peek-bottom';
+    nextSpan.setAttribute('aria-hidden', 'true');
+
+    drum.append(prevSpan, currSpan, nextSpan);
 
     drum.addEventListener('animationend', () => {
       drum.classList.remove('is-rolling');
@@ -550,7 +623,7 @@ function buildDials(size) {
 
     slot.append(upBtn, drum, downBtn);
     dialsContainerEl.appendChild(slot);
-    dialSlots.push({ upBtn, drum, currSpan, downBtn });
+    dialSlots.push({ upBtn, drum, prevSpan, currSpan, nextSpan, downBtn });
   }
 }
 
@@ -563,9 +636,11 @@ function syncDials(rollingIndex = -1) {
   for (let i = 0; i < state.size; i++) {
     const val = state.digits[i];
     const locked = isDialLocked(i);
-    const { upBtn, drum, currSpan, downBtn } = dialSlots[i];
+    const { upBtn, drum, prevSpan, currSpan, nextSpan, downBtn } = dialSlots[i];
 
+    prevSpan.textContent = String((val + 1) % 10);
     currSpan.textContent = String(val);
+    nextSpan.textContent = String((val + 9) % 10);
     drum.setAttribute('aria-valuenow', String(val));
     drum.setAttribute('aria-disabled', String(locked));
     drum.classList.toggle('is-revealed', state.revealedIndices.has(i));
@@ -1055,24 +1130,6 @@ function renderStatus(statusOverride = null) {
 
 function updateShackleGeometry(size) {
   padlockEl.dataset.digits = String(size);
-
-  if (size === 4) {
-    padlockShackleEl.setAttribute('viewBox', '0 0 162 126');
-    const mainPath = 'M27 122 L27 64 A54 52 0 0 1 135 64 L135 102';
-    shackleOutlineEl.setAttribute('d', mainPath);
-    shackleMetalEl.setAttribute('d', mainPath);
-    shackleHighlightEl.setAttribute('d', 'M29 108 L29 64 A52 50 0 0 1 88 15');
-    shackleNotchEl.setAttribute('x', '126.5');
-    shackleNotchEl.setAttribute('y', '91');
-  } else {
-    padlockShackleEl.setAttribute('viewBox', '0 0 130 106');
-    const mainPath = 'M27 104 L27 48 A38 36 0 0 1 103 48 L103 86';
-    shackleOutlineEl.setAttribute('d', mainPath);
-    shackleMetalEl.setAttribute('d', mainPath);
-    shackleHighlightEl.setAttribute('d', 'M29 92 L29 48 A36 34 0 0 1 72 14');
-    shackleNotchEl.setAttribute('x', '94.5');
-    shackleNotchEl.setAttribute('y', '75');
-  }
 }
 
 function formatLabel(value) {
@@ -1542,11 +1599,14 @@ function startNewPuzzle(
     state.errorTimeoutId = null;
   }
 
+  const prefsChanged =
+    state.size !== size || state.mode !== mode || state.difficulty !== difficulty;
   state.view = 'freeplay';
   state.size = size;
   state.mode = mode;
   state.difficulty = difficulty;
   savePrefs(storage, size, mode, difficulty);
+  if (prefsChanged) sync.schedulePush();
 
   state.puzzle = generatePuzzle(size, difficulty, mode);
   state.digits = new Array(size).fill(0);
@@ -1697,6 +1757,7 @@ function handleDailyUnlock() {
       serializeCurrentDailyEntry()
     );
     saveDailyStore(storage, state.dailyStore);
+    sync.schedulePush({ immediate: true });
 
     if (state.errorTimeoutId) {
       clearTimeout(state.errorTimeoutId);
@@ -1740,6 +1801,7 @@ function handleDailyUnlock() {
       serializeCurrentDailyEntry()
     );
     saveDailyStore(storage, state.dailyStore);
+    sync.schedulePush({ immediate: true });
 
     padlockEl.classList.remove('is-error', 'is-shaking');
     void padlockEl.offsetWidth;
@@ -1813,6 +1875,7 @@ function handleUnlock() {
       state.hintsUsed
     );
     saveStats(storage, state.stats);
+    sync.schedulePush({ immediate: true });
 
     if (state.errorTimeoutId) {
       clearTimeout(state.errorTimeoutId);
@@ -1854,6 +1917,7 @@ function handleUnlock() {
       state.difficulty
     );
     saveStats(storage, state.stats);
+    sync.schedulePush({ immediate: true });
 
     padlockEl.classList.remove('is-error', 'is-shaking');
     void padlockEl.offsetWidth;
@@ -1970,6 +2034,7 @@ function handleReveal() {
     state.difficulty
   );
   saveStats(storage, state.stats);
+  sync.schedulePush({ immediate: true });
 
   padlockEl.classList.remove('is-error', 'is-shaking');
   padlockEl.classList.add('is-revealed');
@@ -2062,8 +2127,12 @@ function setSettingsStatus(message, isError = false) {
 function openSettingsModal() {
   clearPendingConfirmations();
   state.confirmReset = false;
-  resetDataBtn.textContent = 'Reset all progress';
+  state.confirmResetCloud = false;
+  resetDataBtn.textContent = 'Reset local';
   resetDataBtn.classList.remove('is-confirm');
+  resetCloudBtn.textContent = 'Reset cloud';
+  resetCloudBtn.classList.remove('is-confirm');
+  googleSigninBtnEl.innerHTML = '';
   setSettingsStatus('');
   applySettings();
   if (typeof settingsModalEl.showModal === 'function') {
@@ -2071,10 +2140,12 @@ function openSettingsModal() {
   } else {
     settingsModalEl.setAttribute('open', '');
   }
+  renderCloudSyncSection();
 }
 
 function closeSettingsModal() {
   state.confirmReset = false;
+  state.confirmResetCloud = false;
   if (typeof settingsModalEl.close === 'function' && settingsModalEl.open) {
     settingsModalEl.close();
   } else {
@@ -2253,6 +2324,7 @@ settingsModalEl.addEventListener('click', (e) => {
 settingSoundEl.addEventListener('change', () => {
   setMuted(!settingSoundEl.checked);
   if (settingSoundEl.checked) playTick();
+  sync.schedulePush({ immediate: true });
 });
 
 const bindSettingCheckbox = (el, key, onToggle) => {
@@ -2261,6 +2333,7 @@ const bindSettingCheckbox = (el, key, onToggle) => {
     saveSettings(storage, state.settings);
     applySettings();
     if (onToggle) onToggle();
+    sync.schedulePush({ immediate: true });
   });
 };
 
@@ -2269,6 +2342,7 @@ settingTimerEl.addEventListener('change', () => {
   saveSettings(storage, state.settings);
   applySettings();
   if (state.view === 'daily') renderControls();
+  sync.schedulePush({ immediate: true });
 });
 bindSettingCheckbox(settingHideRatingEl, 'hideDailyRating', () => {
   if (state.view === 'daily') renderControls();
@@ -2277,8 +2351,17 @@ bindSettingCheckbox(settingHapticsEl, 'haptics');
 bindSettingCheckbox(settingReducedMotionEl, 'reducedMotion');
 bindSettingCheckbox(settingAutoAdvanceEl, 'autoAdvance');
 
+cloudSyncNowBtn.addEventListener('click', () => {
+  sync.syncNow();
+});
+
+cloudSignoutBtn.addEventListener('click', async () => {
+  await sync.signOut();
+  setSettingsStatus('Signed out. Local progress kept.');
+});
+
 exportSaveBtn.addEventListener('click', async () => {
-  persistDailyProgress();
+  persistDailyProgress(false);
   const code = exportSaveCode(storage);
   saveCodeInputEl.value = code;
   saveCodeInputEl.focus();
@@ -2298,36 +2381,43 @@ importSaveBtn.addEventListener('click', () => {
     return;
   }
 
-  const prefs = loadPrefs(storage);
-  state.size = prefs.size;
-  state.mode = prefs.mode;
-  state.difficulty = prefs.difficulty;
-  state.cracked = loadCrackedCount(storage);
-  state.stats = loadStats(storage);
-  state.dailyStore = loadDailyStore(storage);
-  state.settings = loadSettings(storage);
-  state.freeplaySnapshot = null;
-
-  applySettings();
-  if (state.view === 'daily') {
-    loadDailyRound(state.dailyDateKey);
-  } else {
-    startNewPuzzle(state.size, state.mode, state.difficulty);
-  }
+  reloadStateFromStorage({ restartFreeplay: true });
+  sync.schedulePush({ immediate: true, force: true });
   setSettingsStatus('Save data imported successfully.');
 });
 
-resetDataBtn.addEventListener('click', () => {
+resetCloudBtn.addEventListener('click', async () => {
+  if (!state.confirmResetCloud) {
+    state.confirmResetCloud = true;
+    resetCloudBtn.textContent = 'Confirm delete cloud?';
+    resetCloudBtn.classList.add('is-confirm');
+    return;
+  }
+
+  state.confirmResetCloud = false;
+  resetCloudBtn.textContent = 'Reset cloud';
+  resetCloudBtn.classList.remove('is-confirm');
+  const res = await sync.resetCloud();
+  if (!res.ok) {
+    setSettingsStatus(res.error, true);
+    return;
+  }
+  setSettingsStatus('Cloud data deleted and signed out. Local progress kept.');
+});
+
+resetDataBtn.addEventListener('click', async () => {
   if (!state.confirmReset) {
     state.confirmReset = true;
-    resetDataBtn.textContent = 'Confirm reset?';
+    resetDataBtn.textContent = 'Confirm reset local?';
     resetDataBtn.classList.add('is-confirm');
     return;
   }
 
+  const wasSignedIn = Boolean(sync.getState().user);
+  const signOutPromise = wasSignedIn ? sync.signOut() : null;
   resetAllData(storage);
   state.confirmReset = false;
-  resetDataBtn.textContent = 'Reset all progress';
+  resetDataBtn.textContent = 'Reset local';
   resetDataBtn.classList.remove('is-confirm');
 
   state.cracked = 0;
@@ -2346,7 +2436,14 @@ resetDataBtn.addEventListener('click', () => {
   } else {
     startNewPuzzle(3, 'classic', 'medium');
   }
-  setSettingsStatus('All saved progress has been cleared.');
+  if (signOutPromise) {
+    await signOutPromise;
+  }
+  setSettingsStatus(
+    wasSignedIn
+      ? 'Local progress cleared and signed out. Cloud backup kept.'
+      : 'All saved local progress has been cleared.'
+  );
 });
 
 function handleTodayRollover(nextTodayKey) {
@@ -2400,7 +2497,7 @@ setInterval(() => {
     state.elapsedSeconds += 1;
     dailyTimerEl.textContent = formatElapsed(state.elapsedSeconds);
     if (state.elapsedSeconds % 5 === 0) {
-      persistDailyProgress();
+      persistDailyProgress(false);
     }
   }
 }, 1000);
@@ -2417,4 +2514,5 @@ applySettings();
   await loadPublishedDailies();
   state.dailyDateKey = state.todayKey;
   loadDailyRound(state.todayKey);
+  sync.init();
 })();
