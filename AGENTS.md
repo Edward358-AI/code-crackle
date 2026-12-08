@@ -11,14 +11,17 @@ Engineering guide for agents working on **Code Crackle** (`code-crackle`).
 - `npm run dev` — start Vite dev server on port `8000`.
 - `npm run dev:host` — expose Vite dev server (`--host`) for LAN/Tailscale `.ts.net`/`.local` testing.
 - `npm run publish:daily` — generate/backfill `public/data/dailies.json` through today's Pacific date (supports `--tomorrow`, `--date YYYY-MM-DD`, `--force`).
-- `npm test` — run `tests/puzzle.test.js`, `tests/state.test.js`, and `tests/daily.test.js`.
+- `npm test` — run `tests/puzzle.test.js`, `tests/state.test.js`, `tests/daily.test.js`, and `tests/sync.test.js`.
+- `npm run db:init` — initialize `db/schema.sql` (`user_saves` table) in Neon Postgres using `DATABASE_URL`.
 - `npm run build` — build production bundle into gitignored `dist/` (copies `public/data/dailies.json` → `dist/data/dailies.json`).
 - `node --check src/app.js` — fast syntax check for the browser entry module.
 
 ## 3. Module Map
 - `src/puzzle.js`: Core puzzle generator and solver (`MODES`, `DIFFICULTIES`, `evaluateGuess`, `getRedactedIndices`, `clueMatchesCode` supporting 0/1/2 `?` slots, `findSolutions` with optional `candidatePool`, `hasUniqueSolution`, `gradePuzzle`, seeded `rng` support).
 - `src/daily.js`: Daily Vault v2 engine (`DAILY_SEED_VERSION = 2`, `DAILY_EPOCH = '2026-12-06'`, `DAILY_TIME_ZONE = 'America/Los_Angeles'`, `formatPacificDateKey`, `getSecondsUntilPacificMidnight`, `MAX_DAILY_ATTEMPTS = 5`, `BONUS_CLUE_COSTS = [100, 150, 200, 250]`), independent weighted 1–5 Star Security rating curve (strictly no back-to-back `5★`), 5 anchor days + 2 weekly rotating Fri/Sat Daily-only specialties (`Rule Lock`, `Zero-Lock Vault`, `Twin Lock`, `Blackout Vault`, `Blindfold Vault`), `matchesVaultRule`, `findDailySolutions`, scoring/ranks, and spoiler-free `formatShareText`.
-- `src/state.js`: Pure `localStorage` persistence (`MUTE_STORAGE_KEY`, `DAILY_STORAGE_KEY`, `SETTINGS_STORAGE_KEY`, `PREFS_STORAGE_KEY`, `STATS_STORAGE_KEY`, `THEME_STORAGE_KEY`, `CRACKED_STORAGE_KEY`), `v1 → v2` migration + `sanitizeDailyEntry`, `DEFAULT_SETTINGS`, Freeplay/Daily unlock state machines, `CTC1.<base64url>.<fnv1a8>` export/import, and `resetAllData`.
+- `src/state.js`: Pure `localStorage` persistence (`MUTE_STORAGE_KEY`, `DAILY_STORAGE_KEY`, `SETTINGS_STORAGE_KEY`, `PREFS_STORAGE_KEY`, `STATS_STORAGE_KEY`, `THEME_STORAGE_KEY`, `CRACKED_STORAGE_KEY`, `SYNC_META_STORAGE_KEY`), `v1 → v2` migration + `sanitizeDailyEntry`, `DEFAULT_SETTINGS`, Freeplay/Daily unlock state machines, `buildSnapshot`/`applySnapshot`/`sanitizeSnapshot`/`mergeSnapshots`, `CTC1.<base64url>.<fnv1a8>` export/import, and `resetAllData`.
+- `src/sync.js`: Optional Google Identity Services sign-in + background cloud sync manager against `/api/*` (debounced push, `409` merge/retry, `visibilitychange`/`online` hooks).
+- `api/` & `db/schema.sql`: Vercel Node.js Functions (`/api/auth/session`, `/api/auth/google`, `/api/auth/logout`, `/api/state`) + Neon Postgres (`@neondatabase/serverless`, `jose`). Env vars: `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `SESSION_SECRET`. Run `vercel dev` locally to test API routes.
 - `src/sound.js`: Web Audio API synthesized dial click, error thud, and latch unlock audio (reads `MUTE_STORAGE_KEY` from `src/state.js`).
 - `src/app.js`: DOM controller (loads `./data/dailies.json` with offline fallback, lands on latest published Daily Vault, manages Specialty Strip, `#archive-modal`, `#stats-modal`, `#rules-modal`, `#settings-modal`, Freeplay snapshot switching, dials, Smart Scratchpad, header theme switcher, 1s timer + US Pacific midnight polling).
 

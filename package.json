@@ -10,9 +10,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "publish:daily": "node scripts/publish-daily.mjs",
-    "test": "node --test tests/puzzle.test.js tests/state.test.js tests/daily.test.js"
+    "db:init": "node scripts/init-db.mjs",
+    "test": "node --test tests/puzzle.test.js tests/state.test.js tests/daily.test.js tests/sync.test.js"
   },
   "devDependencies": {
     "vite": "^8.4.1"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "jose": "^6.3.0"
   }
 }

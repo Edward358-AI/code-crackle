@@ -10,6 +10,7 @@ export const THEME_STORAGE_KEY = 'crack-code-theme';
 export const DAILY_STORAGE_KEY = 'crack-code-daily';
 export const SETTINGS_STORAGE_KEY = 'crack-code-settings';
 export const MUTE_STORAGE_KEY = 'crack-code-muted';
+export const SYNC_META_STORAGE_KEY = 'crack-code-sync-meta';
 export const SAVE_CODE_PREFIX = 'CTC1';
 
 export const DEFAULT_SETTINGS = {
@@ -143,6 +144,25 @@ export function saveStats(storage, stats) {
   writeStorage(storage, STATS_STORAGE_KEY, JSON.stringify(stats));
 }
 
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeStats(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (UNSAFE_KEYS.has(key) || key.length > 40 || !val || typeof val !== 'object' || Array.isArray(val)) {
+      continue;
+    }
+    const cracked = Number.isFinite(val.cracked) && val.cracked >= 0 ? Math.floor(val.cracked) : 0;
+    const cleanCracked = Number.isFinite(val.cleanCracked) && val.cleanCracked >= 0 ? Math.floor(val.cleanCracked) : 0;
+    const bestAttempts = Number.isFinite(val.bestAttempts) && val.bestAttempts > 0 ? Math.floor(val.bestAttempts) : null;
+    const streak = Number.isFinite(val.streak) && val.streak >= 0 ? Math.floor(val.streak) : 0;
+    out[key] = { cracked, cleanCracked, bestAttempts, streak };
+  }
+  return out;
+}
+
 function emptyDailyStore() {
   return {
     version: DAILY_SEED_VERSION,
@@ -199,10 +219,11 @@ function sanitizeDailyEntry(entry) {
             e.digits.every((d) => Number.isInteger(d) && d >= 0 && d <= 9) &&
             typeof e.feedback === 'string'
         )
-        .map((e) => ({ digits: e.digits.slice(), feedback: e.feedback }))
+        .slice(0, 20)
+        .map((e) => ({ digits: e.digits.slice(), feedback: e.feedback.slice(0, 64) }))
     : [];
   const suspectedLiars = Array.isArray(entry.suspectedLiars)
-    ? entry.suspectedLiars.filter((idx) => Number.isInteger(idx) && idx >= 0)
+    ? entry.suspectedLiars.filter((idx) => Number.isInteger(idx) && idx >= 0).slice(0, 20)
     : [];
 
   return {
@@ -217,12 +238,12 @@ function sanitizeDailyEntry(entry) {
     elapsedSeconds:
       Number.isFinite(entry.elapsedSeconds) && entry.elapsedSeconds >= 0 ? Math.floor(entry.elapsedSeconds) : 0,
     stars: Number.isFinite(entry.stars) && entry.stars >= 0 ? Math.floor(entry.stars) : 0,
-    digitMarks: sanitizeMarkTuples(entry.digitMarks, 'number'),
-    tileMarks: sanitizeMarkTuples(entry.tileMarks, 'tile'),
-    slotMarks: sanitizeMarkTuples(entry.slotMarks, 'string'),
+    digitMarks: sanitizeMarkTuples(entry.digitMarks, 'number').slice(0, 10),
+    tileMarks: sanitizeMarkTuples(entry.tileMarks, 'tile').slice(0, 80),
+    slotMarks: sanitizeMarkTuples(entry.slotMarks, 'string').slice(0, 40),
     suspectedLiars,
     score: Number.isFinite(entry.score) && entry.score >= 0 ? Math.floor(entry.score) : 0,
-    rank: typeof entry.rank === 'string' ? entry.rank : '',
+    rank: typeof entry.rank === 'string' ? entry.rank.slice(0, 32) : '',
     isArchive: Boolean(entry.isArchive),
   };
 }
@@ -238,6 +259,7 @@ function normalizeDailyStore(raw) {
   const isV2 = raw.version === DAILY_SEED_VERSION;
   const entries = {};
   for (const [k, rawEntry] of Object.entries(rawEntries)) {
+    if (!DATE_KEY_RE.test(k)) continue;
     const clean = sanitizeDailyEntry(rawEntry);
     if (!clean) continue;
     if (!isV2 && clean.status !== 'solved' && clean.status !== 'locked_out') {
@@ -490,17 +512,201 @@ function checksumHex(payload) {
   return hashSeed(payload).toString(16).padStart(8, '0');
 }
 
-export function exportSaveCode(storage) {
+export function sanitizeSnapshot(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.v !== 1) {
+    return null;
+  }
+  const out = {
+    v: 1,
+    prefs: normalizePrefs(raw.prefs),
+    cracked: Number.isFinite(raw.cracked) && raw.cracked >= 0 ? Math.floor(raw.cracked) : 0,
+    stats: sanitizeStats(raw.stats),
+    daily: normalizeDailyStore(raw.daily),
+    settings: normalizeSettings(raw.settings),
+    muted: Boolean(raw.muted),
+  };
+  if (Number.isFinite(raw.updatedAt) && raw.updatedAt > 0) {
+    out.updatedAt = Math.floor(raw.updatedAt);
+  }
+  return out;
+}
+
+export function buildSnapshot(storage, { updatedAt } = {}) {
   const snapshot = {
     v: 1,
     prefs: loadPrefs(storage),
     cracked: loadCrackedCount(storage),
-    stats: loadStats(storage),
+    stats: sanitizeStats(loadStats(storage)),
     daily: loadDailyStore(storage),
     settings: loadSettings(storage),
     muted: readStorage(storage, MUTE_STORAGE_KEY) === 'true',
   };
-  const encoded = encodeBase64Url(JSON.stringify(snapshot));
+  if (Number.isFinite(updatedAt) && updatedAt > 0) {
+    snapshot.updatedAt = Math.floor(updatedAt);
+  }
+  return snapshot;
+}
+
+export function applySnapshot(storage, rawSnapshot) {
+  const clean = sanitizeSnapshot(rawSnapshot);
+  if (!clean) return null;
+  savePrefs(storage, clean.prefs.size, clean.prefs.mode, clean.prefs.difficulty);
+  saveCrackedCount(storage, clean.cracked);
+  saveStats(storage, clean.stats);
+  saveDailyStore(storage, clean.daily);
+  saveSettings(storage, clean.settings);
+  writeStorage(storage, MUTE_STORAGE_KEY, clean.muted ? 'true' : 'false');
+  return clean;
+}
+
+function pickDailyEntry(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const aDone = a.status === 'solved' || a.status === 'locked_out';
+  const bDone = b.status === 'solved' || b.status === 'locked_out';
+  if (aDone !== bDone) return aDone ? a : b;
+
+  if (aDone) {
+    if (a.status !== b.status) return a.status === 'solved' ? a : b;
+    if (a.status === 'solved') {
+      if (a.score !== b.score) return a.score > b.score ? a : b;
+      if (a.attempts !== b.attempts) return a.attempts < b.attempts ? a : b;
+      if (a.bonusRevealed !== b.bonusRevealed) return a.bonusRevealed < b.bonusRevealed ? a : b;
+    }
+    return b;
+  }
+
+  if (a.attempts !== b.attempts) return a.attempts > b.attempts ? a : b;
+  if (a.bonusRevealed !== b.bonusRevealed) return a.bonusRevealed > b.bonusRevealed ? a : b;
+  const aMarks = a.digitMarks.length + a.tileMarks.length + a.slotMarks.length + a.suspectedLiars.length;
+  const bMarks = b.digitMarks.length + b.tileMarks.length + b.slotMarks.length + b.suspectedLiars.length;
+  if (aMarks !== bMarks) return aMarks > bMarks ? a : b;
+  if (a.elapsedSeconds !== b.elapsedSeconds) return a.elapsedSeconds > b.elapsedSeconds ? a : b;
+  return a;
+}
+
+function mergeDailyStores(localDaily, remoteDaily, todayKey) {
+  const entries = {};
+  const allKeys = new Set([...Object.keys(localDaily.entries), ...Object.keys(remoteDaily.entries)]);
+  for (const dateKey of [...allKeys].sort()) {
+    entries[dateKey] = pickDailyEntry(localDaily.entries[dateKey], remoteDaily.entries[dateKey]);
+  }
+
+  let solvedCount = 0;
+  let bestSolvedScore = 0;
+  let run = 0;
+  let derivedMax = 0;
+  let prevSolved = null;
+  let lastLiveSolved = null;
+
+  for (const [dateKey, entry] of Object.entries(entries)) {
+    if (entry.status === 'solved') {
+      solvedCount += 1;
+      bestSolvedScore = Math.max(bestSolvedScore, entry.score);
+    }
+    if (!entry.isArchive && (entry.status === 'solved' || entry.status === 'locked_out')) {
+      if (entry.status === 'solved') {
+        run = prevSolved === getPreviousDateKey(dateKey) ? run + 1 : 1;
+        prevSolved = dateKey;
+        lastLiveSolved = dateKey;
+        derivedMax = Math.max(derivedMax, run);
+      } else {
+        run = 0;
+        prevSolved = null;
+      }
+    }
+  }
+
+  if (lastLiveSolved && prevSolved === lastLiveSolved) {
+    if (localDaily.lastSolvedDateKey === lastLiveSolved) run = Math.max(run, localDaily.streak);
+    if (remoteDaily.lastSolvedDateKey === lastLiveSolved) run = Math.max(run, remoteDaily.streak);
+  }
+
+  const fallbackLast =
+    localDaily.lastSolvedDateKey && remoteDaily.lastSolvedDateKey
+      ? localDaily.lastSolvedDateKey >= remoteDaily.lastSolvedDateKey
+        ? localDaily.lastSolvedDateKey
+        : remoteDaily.lastSolvedDateKey
+      : localDaily.lastSolvedDateKey ?? remoteDaily.lastSolvedDateKey;
+  const lastSolvedDateKey = lastLiveSolved ?? fallbackLast ?? null;
+
+  const todayEntry = todayKey ? entries[todayKey] : null;
+  const todayLockedOut = Boolean(todayEntry && !todayEntry.isArchive && todayEntry.status === 'locked_out');
+  const isLiveWindow =
+    !todayKey || lastSolvedDateKey === todayKey || lastSolvedDateKey === getPreviousDateKey(todayKey);
+
+  let streak = 0;
+  if (!todayLockedOut && lastSolvedDateKey && isLiveWindow) {
+    if (lastLiveSolved) {
+      streak = run;
+    } else {
+      if (localDaily.lastSolvedDateKey === lastSolvedDateKey) streak = Math.max(streak, localDaily.streak);
+      if (remoteDaily.lastSolvedDateKey === lastSolvedDateKey) streak = Math.max(streak, remoteDaily.streak);
+    }
+  }
+
+  return {
+    version: DAILY_SEED_VERSION,
+    entries,
+    streak,
+    maxStreak: Math.max(derivedMax, streak, localDaily.maxStreak, remoteDaily.maxStreak),
+    lastSolvedDateKey,
+    totalSolved: Math.max(solvedCount, localDaily.totalSolved, remoteDaily.totalSolved),
+    bestScore: Math.max(bestSolvedScore, localDaily.bestScore, remoteDaily.bestScore),
+  };
+}
+
+export function mergeSnapshots(localRaw, remoteRaw, todayKey = null) {
+  const local = sanitizeSnapshot(localRaw);
+  const remote = sanitizeSnapshot(remoteRaw);
+  if (!local) return remote;
+  if (!remote) return local;
+
+  const localNewer = (local.updatedAt ?? 0) >= (remote.updatedAt ?? 0);
+  const stats = {};
+  const statKeys = new Set([...Object.keys(local.stats), ...Object.keys(remote.stats)]);
+  let statsCrackedSum = 0;
+
+  for (const key of statKeys) {
+    const a = local.stats[key];
+    const b = remote.stats[key];
+    if (!a || !b) {
+      const only = a || b;
+      stats[key] = { ...only };
+    } else {
+      const pickLocalStreak = a.cracked > b.cracked || (a.cracked === b.cracked && localNewer);
+      const bestAttempts =
+        a.bestAttempts !== null && b.bestAttempts !== null
+          ? Math.min(a.bestAttempts, b.bestAttempts)
+          : a.bestAttempts ?? b.bestAttempts;
+      stats[key] = {
+        cracked: Math.max(a.cracked, b.cracked),
+        cleanCracked: Math.max(a.cleanCracked, b.cleanCracked),
+        bestAttempts,
+        streak: pickLocalStreak ? a.streak : b.streak,
+      };
+    }
+    statsCrackedSum += stats[key].cracked;
+  }
+
+  const prefSrc = localNewer ? local : remote;
+  const maxUpdatedAt = Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0);
+
+  const merged = {
+    v: 1,
+    prefs: { ...prefSrc.prefs },
+    cracked: Math.max(local.cracked, remote.cracked, statsCrackedSum),
+    stats,
+    daily: mergeDailyStores(local.daily, remote.daily, todayKey),
+    settings: { ...prefSrc.settings },
+    muted: prefSrc.muted,
+  };
+  if (maxUpdatedAt > 0) merged.updatedAt = maxUpdatedAt;
+  return merged;
+}
+
+export function exportSaveCode(storage) {
+  const encoded = encodeBase64Url(JSON.stringify(buildSnapshot(storage)));
   return `${SAVE_CODE_PREFIX}.${encoded}.${checksumHex(encoded)}`;
 }
 
@@ -523,27 +729,9 @@ export function importSaveCode(storage, rawCode) {
     return { ok: false, error: 'Could not decode save data.' };
   }
 
-  if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) {
+  if (!applySnapshot(storage, parsed)) {
     return { ok: false, error: 'Unsupported save code version.' };
   }
-
-  const prefs = normalizePrefs(parsed.prefs);
-  const cracked =
-    Number.isFinite(parsed.cracked) && parsed.cracked >= 0 ? Math.floor(parsed.cracked) : 0;
-  const stats =
-    parsed.stats && typeof parsed.stats === 'object' && !Array.isArray(parsed.stats)
-      ? parsed.stats
-      : {};
-  const daily = normalizeDailyStore(parsed.daily);
-  const settings = normalizeSettings(parsed.settings);
-  const muted = Boolean(parsed.muted);
-
-  savePrefs(storage, prefs.size, prefs.mode, prefs.difficulty);
-  saveCrackedCount(storage, cracked);
-  saveStats(storage, stats);
-  saveDailyStore(storage, daily);
-  saveSettings(storage, settings);
-  writeStorage(storage, MUTE_STORAGE_KEY, muted ? 'true' : 'false');
 
   return { ok: true };
 }
@@ -554,6 +742,7 @@ export function resetAllData(storage) {
   removeStorage(storage, STATS_STORAGE_KEY);
   removeStorage(storage, DAILY_STORAGE_KEY);
   removeStorage(storage, SETTINGS_STORAGE_KEY);
+  removeStorage(storage, SYNC_META_STORAGE_KEY);
 }
 
 /**
