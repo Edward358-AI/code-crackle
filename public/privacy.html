@@ -4,37 +4,265 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Privacy Policy — Code Crackle</title>
+  <meta name="theme-color" content="#faf7f2" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap"
+  />
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 640px;
-      margin: 40px auto;
-      padding: 0 20px;
-      line-height: 1.6;
-      color: #1e293b;
-      background: #f8fafc;
+    *, *::before, *::after {
+      box-sizing: border-box;
     }
-    h1, h2 { color: #0f172a; }
-    a { color: #1d4ed8; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      max-width: 100%;
+      overflow-x: clip;
+      background-color: #faf7f2;
+      color: #1e1d1b;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 28px 16px 48px;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 2px solid #1e1d1b;
+      border-radius: 16px;
+      box-shadow: 0 3px 0 #1e1d1b;
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 18px 24px;
+      background: #f2ede3;
+      border-bottom: 2px solid #1e1d1b;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: #1e1d1b;
+    }
+
+    .brand-name {
+      font-family: "Bricolage Grotesque", "DM Sans", sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 7px 14px;
+      border-radius: 10px;
+      border: 1.5px solid #1e1d1b;
+      background: #ffffff;
+      box-shadow: 0 2px 0 #1e1d1b;
+      color: #1e1d1b;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+    }
+
+    .back-link:hover {
+      background: #efe9dc;
+    }
+
+    .back-link:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 #1e1d1b;
+    }
+
+    .card-body {
+      padding: 24px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-family: "Bricolage Grotesque", "DM Sans", sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      color: #1e1d1b;
+    }
+
+    .updated {
+      margin: 0 0 18px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      color: #706b60;
+    }
+
+    h2 {
+      margin: 24px 0 8px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #1e1d1b;
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: #524e46;
+    }
+
+    ul {
+      margin: 0 0 14px;
+      padding-left: 20px;
+      color: #524e46;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: #f2ede3;
+      border: 1px solid rgba(30, 29, 27, 0.14);
+      color: #1e1d1b;
+    }
+
+    a {
+      color: #2457d6;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    a:hover {
+      color: #1c47b3;
+    }
+
+    .card-footer {
+      padding: 16px 24px;
+      background: #f2ede3;
+      border-top: 1px solid rgba(30, 29, 27, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: #524e46;
+    }
+
+    .card-footer p {
+      margin: 0;
+    }
+
+    @media (max-width: 600px) {
+      .page {
+        padding: 16px 12px 32px;
+      }
+      .card-header,
+      .card-body,
+      .card-footer {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+    }
   </style>
 </head>
 <body>
-  <h1>Code Crackle Privacy Policy</h1>
-  <p>Code Crackle works completely offline without an account. Signing in with Google is optional and only used to sync your game progress across devices.</p>
+  <main class="page">
+    <article class="card">
+      <header class="card-header">
+        <a class="brand" href="/">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none" aria-hidden="true">
+            <rect x="7" y="2" width="14" height="6" rx="3" fill="#e59b1e" stroke="#1e1d1b" stroke-width="1.75" />
+            <rect x="3" y="6" width="22" height="19" rx="6" fill="#ffffff" stroke="#1e1d1b" stroke-width="1.75" />
+            <rect x="7" y="11" width="4" height="8" rx="1.5" fill="#2457d6" />
+            <rect x="12" y="11" width="4" height="8" rx="1.5" fill="#1f8f5c" />
+            <rect x="17" y="11" width="4" height="8" rx="1.5" fill="#1e1d1b" />
+          </svg>
+          <span class="brand-name">Code Crackle</span>
+        </a>
+        <a class="back-link" href="/">Back to Code Crackle</a>
+      </header>
 
-  <h2>Data We Store</h2>
-  <p>When you sign in with Google, we store only:</p>
-  <ul>
-    <li>Your Google account identifier (<code>sub</code>), display name, and email address (so you can see which account is linked).</li>
-    <li>Your game save snapshot: Daily Vault progress, streaks, archive history, Freeplay stats, preferences, and behavioral settings. Theme preference stays on each device.</li>
-  </ul>
+      <div class="card-body">
+        <h1>Privacy Policy</h1>
+        <p class="updated">Last updated: December 7, 2026</p>
+        <p>
+          <strong>Code Crackle</strong> is free, ad-free, and playable completely offline without an account.
+          This page explains what stays in your browser, what minimal server data is stored if you opt into Cloud Sync,
+          and how cookieless analytics works.
+        </p>
 
-  <h2>How Data Is Used</h2>
-  <p>Your data is never sold, shared with third parties, or used for advertising. Session cookies are strictly used to keep you signed in.</p>
+        <h2>1. Local Browser Storage</h2>
+        <p>By default, your game data stays exclusively on your device in browser <code>localStorage</code>:</p>
+        <ul>
+          <li>Daily Vault progress, current and best streaks, score history, and past Archive completions.</li>
+          <li>Freeplay statistics, solved counts, mode/difficulty preferences, sound mute state, and behavioral settings (timer visibility, haptics, reduced motion, auto-advance).</li>
+          <li>You can manually back up or move this data between devices using a <code>CTC1...</code> save code in <strong>Settings</strong>.</li>
+        </ul>
 
-  <h2>Deleting Your Data</h2>
-  <p>You can delete all synced server data at any time from <strong>Settings &rarr; Reset cloud</strong> inside the app, which immediately removes your saved row from our database and signs you out.</p>
+        <h2>2. Analytics (Vercel Web Analytics)</h2>
+        <p>
+          Code Crackle uses <strong>Vercel Web Analytics</strong> (loaded from <code>/_vercel/insights/script.js</code>)
+          to measure aggregate page views and basic performance/referrer metrics. Vercel Web Analytics does not use
+          tracking cookies, cross-site identifiers, or advertising profiles.
+        </p>
 
-  <p><a href="/">Back to Code Crackle</a></p>
+        <h2>3. Optional Google Sign-In &amp; Cloud Sync</h2>
+        <p>Signing in with Google (via Google Identity Services) is completely optional. If you choose to sign in to sync across devices:</p>
+        <ul>
+          <li><strong>Account info stored:</strong> Your Google account identifier (<code>sub</code>), display name, and verified email address so the app can identify your save and show which account is linked.</li>
+          <li><strong>Game snapshot stored:</strong> Your Daily Vault history, streaks, archive completions, Freeplay stats, preferences, and behavioral settings inside our Neon Postgres database (<code>user_saves</code>), along with a sync revision number and timestamps.</li>
+          <li><strong>Session cookie:</strong> We set a single strictly necessary <code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> session cookie (<code>cc_session</code>, expiring after up to 30 days) solely to keep you signed in across visits.</li>
+        </ul>
+
+        <h2>4. Third-Party Services</h2>
+        <p>Code Crackle uses no ad networks and never sells or rents your data. Requests may interact with:</p>
+        <ul>
+          <li><strong>Vercel:</strong> Application hosting, serverless API endpoints, and cookieless Vercel Web Analytics.</li>
+          <li><strong>Neon:</strong> Serverless Postgres storage used only when Cloud Sync is active.</li>
+          <li><strong>Google Identity Services:</strong> Loaded on demand if Cloud Sync is enabled to verify optional Google Sign-In.</li>
+          <li><strong>Google Fonts:</strong> Serves typography (<code>Bricolage Grotesque</code>, <code>DM Sans</code>, and <code>JetBrains Mono</code>) via standard stylesheet requests.</li>
+        </ul>
+
+        <h2>5. Deleting Your Data</h2>
+        <ul>
+          <li><strong>Local data:</strong> Open <strong>Settings &rarr; Reset local</strong> inside Code Crackle (or clear site data in your browser settings) to wipe all local progress immediately.</li>
+          <li><strong>Cloud data:</strong> Open <strong>Settings &rarr; Reset cloud</strong> while signed in to permanently delete your <code>user_saves</code> row from our database and clear your session cookie. You may also email <a href="mailto:codecrackleapp@gmail.com">codecrackleapp@gmail.com</a> for deletion help.</li>
+        </ul>
+      </div>
+
+      <footer class="card-footer">
+        <p>Questions or privacy requests? Email <a href="mailto:codecrackleapp@gmail.com">codecrackleapp@gmail.com</a></p>
+        <a href="/">Back to Code Crackle</a>
+      </footer>
+    </article>
+  </main>
 </body>
 </html>
