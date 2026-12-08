@@ -1993,6 +1993,33 @@ dialog.settings-modal::backdrop {
   border-color: var(--border-strong);
 }
 
+.settings-meta {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.settings-meta-line {
+  margin: 0;
+}
+
+.settings-meta a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.settings-meta a:hover {
+  color: var(--accent-hover);
+}
+
 /* Focus rings */
 button:focus-visible {
   outline: 2px solid #60a5fa;
