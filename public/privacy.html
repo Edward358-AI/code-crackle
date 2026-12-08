@@ -207,7 +207,7 @@
           </svg>
           <span class="brand-name">Code Crackle</span>
         </a>
-        <a class="back-link" href="/">Back to Code Crackle</a>
+        <a class="back-link" href="/" data-close-or-home>Back to Code Crackle</a>
       </header>
 
       <div class="card-body">
@@ -260,9 +260,22 @@
 
       <footer class="card-footer">
         <p>Questions or privacy requests? Email <a href="mailto:codecrackleapp@gmail.com">codecrackleapp@gmail.com</a></p>
-        <a href="/">Back to Code Crackle</a>
+        <a href="/" data-close-or-home>Back to Code Crackle</a>
       </footer>
     </article>
   </main>
+  <script>
+    document.querySelectorAll('[data-close-or-home]').forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        window.close();
+        setTimeout(function () {
+          if (!window.closed) {
+            window.location.href = link.getAttribute('href') || '/';
+          }
+        }, 120);
+      });
+    });
+  </script>
 </body>
 </html>
