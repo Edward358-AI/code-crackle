@@ -1007,5 +1007,6 @@ export function formatShareText({
   if (!isArchive) {
     lines.push(`Streak: ${streak}`);
   }
+  lines.push('https://codecrackle.app');
   return lines.join('\n');
 }

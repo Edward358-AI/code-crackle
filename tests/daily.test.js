@@ -182,6 +182,7 @@ test('computeDailyScore, ranks, and spoiler-free formatShareText include stars c
   assert.match(text, /1:18/);
   assert.match(text, /🟨⬜⬜⬜ \(1\/4\)/);
   assert.match(text, /Streak: 3/);
+  assert.match(text, /^https:\/\/codecrackle\.app$/m);
 
   const noTimerText = formatShareText({
     vaultNumber: 2,
@@ -199,6 +200,7 @@ test('computeDailyScore, ranks, and spoiler-free formatShareText include stars c
   });
   assert.doesNotMatch(noTimerText, /1:18/);
   assert.match(noTimerText, /900\/1000 \(Master\) · 2 tries$/m);
+  assert.match(noTimerText, /^https:\/\/codecrackle\.app$/m);
 });
 
 test('recordDailyCompletion updates live consecutive streak without letting archive runs alter streak', () => {
