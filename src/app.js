@@ -371,6 +371,7 @@ function renderCloudSyncSection() {
   const signedIn = Boolean(s.user);
   cloudSignedOutEl.hidden = signedIn;
   cloudSignedInEl.hidden = !signedIn;
+  cloudSyncStatusEl.hidden = !signedIn;
   if (signedIn) {
     cloudAccountLabelEl.textContent = s.user.email || s.user.name || 'Signed in';
     cloudSyncStatusEl.textContent = s.status || 'Synced';

@@ -590,16 +590,16 @@
 
       <div class="settings-body">
         <div class="settings-section settings-cloud-section" id="cloud-sync-section" hidden>
-          <div class="settings-section-title">Cloud Sync (Google)</div>
+          <div class="cloud-header">
+            <span class="cloud-title">Cloud Sync</span>
+            <span class="cloud-status-pill" id="cloud-sync-status" hidden></span>
+          </div>
           <div class="cloud-signed-out" id="cloud-signed-out">
-            <p class="setting-desc">Sign in with Google to sync streaks, archive, and stats across devices.</p>
+            <p class="cloud-desc">Sign in with Google to sync streaks, archive, and stats across devices.</p>
             <div class="google-signin-slot" id="google-signin-btn"></div>
           </div>
           <div class="cloud-signed-in" id="cloud-signed-in" hidden>
-            <div class="cloud-account-row">
-              <span class="setting-label" id="cloud-account-label"></span>
-              <span class="setting-desc" id="cloud-sync-status"></span>
-            </div>
+            <div class="cloud-account-email" id="cloud-account-label"></div>
             <div class="settings-save-actions">
               <button type="button" class="btn btn-secondary settings-action-btn" id="cloud-sync-now-btn">
                 Sync now

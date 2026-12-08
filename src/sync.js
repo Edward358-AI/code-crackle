@@ -412,7 +412,8 @@ export function createSyncManager({ storage, getTodayKey, onRemoteApplied, onSta
       const isDark = document.documentElement.dataset.theme === 'dark';
       google.accounts.id.renderButton(containerEl, {
         theme: isDark ? 'filled_black' : 'outline',
-        size: 'medium',
+        size: 'large',
+        shape: 'rectangular',
         text: 'signin_with',
         width: 240,
       });
