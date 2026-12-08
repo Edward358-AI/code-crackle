@@ -8,8 +8,7 @@
   display: none !important;
 }
 
-:root,
-[data-theme="light"] {
+:root {
   color-scheme: light;
   --bg-page: #faf7f2;
   --bg-card: #ffffff;
@@ -17,6 +16,8 @@
   --bg-raised: #efe9dc;
   --bg-raised-hover: #e5ddc9;
   --bg-segment-active: #ffffff;
+  --tile-bg: #ffffff;
+  --tile-hover: #efe9dc;
   --ink-outline: #1e1d1b;
   --ink-shadow: #1e1d1b;
   --border-hairline: rgba(30, 29, 27, 0.14);
@@ -47,53 +48,12 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-page: #151518;
-  --bg-card: #1f1f24;
-  --bg-subtle: #19191e;
-  --bg-raised: #282830;
-  --bg-raised-hover: #32323c;
-  --bg-segment-active: #2e2e37;
-  --ink-outline: #484855;
-  --ink-shadow: #09090b;
-  --border-hairline: rgba(244, 242, 236, 0.1);
-  --border-strong: #484855;
-  --border-dashed: rgba(244, 242, 236, 0.2);
-  --text-primary: #f4f2ec;
-  --text-secondary: #b0ada5;
-  --text-muted: #84817a;
-  --accent: #4c7ef3;
-  --accent-hover: #6290f7;
-  --accent-ink: #ffffff;
-  --positive: #38b87d;
-  --positive-surface: rgba(56, 184, 125, 0.18);
-  --positive-ink: #7ee3b3;
-  --negative: #ea5455;
-  --negative-surface: rgba(234, 84, 85, 0.18);
-  --negative-ink: #fda4a5;
-  --warning: #f0a836;
-  --latch-color: #e09928;
-  --capsule-bg: #27272f;
-  --drum-bg: #17171c;
-  --card-shadow: 0 3px 0 var(--ink-shadow);
-  --tile-shadow: 0 2px 0 var(--ink-shadow);
-  --segment-shadow: 0 2px 0 var(--ink-shadow);
-}
-
 /* Nightmare / Ultimate accent shift without distorting neutral surfaces */
 .vault-card[data-stakes="nightmare"] {
   --accent: #d9383a;
   --accent-hover: #b8292b;
   --accent-ink: #ffffff;
   --latch-color: #d9383a;
-}
-
-[data-theme="dark"] .vault-card[data-stakes="nightmare"] {
-  --accent: #ea5455;
-  --accent-hover: #d13d3e;
-  --accent-ink: #ffffff;
-  --latch-color: #ea5455;
 }
 
 html,
@@ -216,8 +176,7 @@ body.is-modal-open {
   gap: 8px;
 }
 
-.icon-btn,
-.theme-btn {
+.icon-btn {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -312,7 +271,7 @@ body.is-modal-open {
   padding: 0 10px;
   border-radius: 8px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-sans);
@@ -324,7 +283,7 @@ body.is-modal-open {
 
 .daily-archive-btn:hover,
 .daily-archive-btn.is-active {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .daily-archive-btn:active {
@@ -384,7 +343,7 @@ body.is-modal-open {
   height: 32px;
   border-radius: 8px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-mono);
@@ -397,7 +356,7 @@ body.is-modal-open {
 }
 
 .archive-month-btn:hover:not(:disabled) {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .archive-month-btn:active:not(:disabled) {
@@ -473,7 +432,7 @@ body.is-modal-open {
   padding: 9px 12px;
   border-radius: 10px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-sans);
@@ -484,7 +443,7 @@ body.is-modal-open {
 }
 
 .archive-item:hover {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .archive-item:active {
@@ -652,7 +611,7 @@ body.is-modal-open {
   width: 44px;
   height: 24px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   cursor: pointer;
@@ -671,7 +630,7 @@ body.is-modal-open {
 }
 
 .dial-arrow:hover:not(:disabled) {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .dial-arrow:active:not(:disabled) {
@@ -798,7 +757,7 @@ body.is-modal-open {
   height: 32px;
   border: 1.5px solid var(--ink-outline);
   border-radius: 8px;
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-mono);
@@ -815,7 +774,7 @@ body.is-modal-open {
 }
 
 .clue-digit:hover:not(:disabled) {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .clue-digit:active:not(:disabled) {
@@ -881,7 +840,7 @@ body.is-modal-open {
   flex-shrink: 0;
   height: 28px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-secondary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-sans);
@@ -897,7 +856,7 @@ body.is-modal-open {
 
 .clue-liar-toggle:hover:not(:disabled) {
   color: var(--text-primary);
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .clue-liar-toggle:active:not(:disabled) {
@@ -950,7 +909,7 @@ body.is-modal-open {
   flex-shrink: 0;
   height: 28px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-sans);
@@ -963,7 +922,7 @@ body.is-modal-open {
 }
 
 .clues-reset-btn:hover:not(:disabled) {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .clues-reset-btn:active:not(:disabled) {
@@ -1366,12 +1325,12 @@ body.is-modal-open {
 .btn-secondary {
   flex: 0 0 auto;
   min-width: 112px;
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
 }
 
 .btn-secondary:hover {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 /* Side Panel */
@@ -1403,7 +1362,7 @@ body.is-modal-open {
 
 .utility-btn {
   height: 34px;
-  background: var(--bg-card);
+  background: var(--tile-bg);
   border: 1.5px solid var(--ink-outline);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
@@ -1430,7 +1389,7 @@ body.is-modal-open {
 }
 
 .utility-btn:hover:not(:disabled) {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .utility-btn:active:not(:disabled) {
@@ -1500,7 +1459,7 @@ body.is-modal-open {
 .scratchpad-clear-btn {
   height: 28px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-sans);
@@ -1513,7 +1472,7 @@ body.is-modal-open {
 }
 
 .scratchpad-clear-btn:hover:not(:disabled) {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .scratchpad-clear-btn:active:not(:disabled) {
@@ -1573,7 +1532,7 @@ body.is-modal-open {
   padding: 0;
   border: 1.5px solid var(--ink-outline);
   border-radius: 7px;
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   font-family: var(--font-mono);
@@ -1590,7 +1549,7 @@ body.is-modal-open {
 }
 
 .scratchpad-cell:hover {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .scratchpad-cell:active {
@@ -1611,10 +1570,6 @@ body.is-modal-open {
   backdrop-filter: blur(4px);
 }
 
-[data-theme="dark"] .modal-backdrop {
-  background: rgba(0, 0, 0, 0.68);
-}
-
 .modal-dialog {
   width: 100%;
   max-width: 520px;
@@ -1625,10 +1580,6 @@ body.is-modal-open {
   border-radius: 16px;
   box-shadow: 0 5px 0 var(--ink-shadow);
   animation: modalIn 0.16s var(--ease-out);
-}
-
-[data-theme="dark"] .modal-dialog {
-  box-shadow: 0 5px 0 var(--ink-shadow);
 }
 
 .modal-header {
@@ -1658,7 +1609,7 @@ body.is-modal-open {
   justify-content: center;
   border-radius: 8px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--bg-card);
+  background: var(--tile-bg);
   color: var(--text-primary);
   box-shadow: var(--tile-shadow);
   cursor: pointer;
@@ -1666,7 +1617,7 @@ body.is-modal-open {
 }
 
 .modal-close-btn:hover {
-  background: var(--bg-raised);
+  background: var(--tile-hover);
 }
 
 .modal-close-btn:active {
@@ -1812,14 +1763,6 @@ dialog.settings-modal {
 dialog.settings-modal::backdrop {
   background: rgba(15, 23, 42, 0.52);
   backdrop-filter: blur(4px);
-}
-
-[data-theme="dark"] dialog.settings-modal {
-  box-shadow: 0 5px 0 var(--ink-shadow);
-}
-
-[data-theme="dark"] dialog.settings-modal::backdrop {
-  background: rgba(0, 0, 0, 0.68);
 }
 
 .settings-body {

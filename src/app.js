@@ -34,20 +34,16 @@ import {
   loadPrefs,
   loadSettings,
   loadStats,
-  loadTheme,
   recordDailyCompletion,
   recordModeWin,
   resetAllData,
   resetModeStreak,
-  resolveTheme,
   saveCrackedCount,
   saveDailyStore,
   savePrefs,
   saveSettings,
   saveStats,
-  saveTheme,
   summarizeAllTimeStats,
-  THEMES,
 } from './state.js';
 import {
   isMuted,
@@ -123,7 +119,6 @@ const state = {
   size: initialPrefs.size,
   mode: initialPrefs.mode,
   difficulty: initialPrefs.difficulty,
-  theme: loadTheme(storage),
   settings: loadSettings(storage),
   puzzle: null,
   digits: new Array(4).fill(0),
@@ -236,10 +231,6 @@ const rulesModalEl = document.getElementById('rules-modal');
 const rulesCloseBtn = document.getElementById('rules-close-btn');
 const hintBannerEl = document.getElementById('hint-banner');
 
-const themeBtn = document.getElementById('theme-btn');
-const themeIconEl = document.getElementById('theme-icon');
-const themeLabelEl = document.getElementById('theme-label');
-
 const settingsBtn = document.getElementById('settings-btn');
 const settingsModalEl = document.getElementById('settings-modal');
 const settingsCloseBtn = document.getElementById('settings-close-btn');
@@ -263,33 +254,6 @@ const cloudAccountLabelEl = document.getElementById('cloud-account-label');
 const cloudSyncStatusEl = document.getElementById('cloud-sync-status');
 const cloudSyncNowBtn = document.getElementById('cloud-sync-now-btn');
 const cloudSignoutBtn = document.getElementById('cloud-signout-btn');
-
-const themeMediaQuery =
-  typeof window !== 'undefined' && window.matchMedia
-    ? window.matchMedia('(prefers-color-scheme: dark)')
-    : null;
-
-const THEME_LABELS = {
-  light: 'Light',
-  dark: 'Dark',
-  system: 'Auto',
-};
-
-const THEME_ICON_MARKUP = {
-  light:
-    '<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />',
-  dark: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />',
-  system: '<rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" />',
-};
-
-function applyTheme(pref = state.theme) {
-  const prefersDark = Boolean(themeMediaQuery?.matches);
-  document.documentElement.dataset.theme = resolveTheme(pref, prefersDark);
-  const label = THEME_LABELS[pref] ?? 'Auto';
-  themeLabelEl.textContent = label;
-  themeIconEl.innerHTML = THEME_ICON_MARKUP[pref] ?? THEME_ICON_MARKUP.system;
-  themeBtn.setAttribute('aria-label', `Theme: ${label}`);
-}
 
 function applySettings() {
   document.documentElement.dataset.reducedMotion = state.settings.reducedMotion
@@ -2255,19 +2219,6 @@ for (const btn of difficultyButtons) {
   });
 }
 
-themeBtn.addEventListener('click', () => {
-  const idx = THEMES.indexOf(state.theme);
-  state.theme = THEMES[(idx + 1) % THEMES.length];
-  saveTheme(storage, state.theme);
-  applyTheme(state.theme);
-});
-
-themeMediaQuery?.addEventListener('change', () => {
-  if (state.theme === 'system') {
-    applyTheme('system');
-  }
-});
-
 unlockBtn.addEventListener('click', handleUnlock);
 newCodeBtn.addEventListener('click', () =>
   startNewPuzzle(state.size, state.mode, state.difficulty)
@@ -2502,13 +2453,13 @@ setInterval(() => {
   }
 }, 1000);
 
-// Initialize theme, settings, desktop scratchpad visibility, and land on Today's Daily Vault
+// Initialize light theme, settings, desktop scratchpad visibility, and land on Today's Daily Vault
 const desktopSidePanelQuery =
   typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia('(min-width: 980px)')
     : null;
 setScratchpadOpen(Boolean(desktopSidePanelQuery?.matches));
-applyTheme(state.theme);
+document.documentElement.dataset.theme = 'light';
 applySettings();
 (async () => {
   await loadPublishedDailies();
