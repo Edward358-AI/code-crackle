@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildSnapshot,
+  clearFreeplayBoard,
   DEFAULT_SETTINGS,
   evaluateUnlockStep,
   exportSaveCode,
+  FREEPLAY_STORAGE_KEY,
   getEffectiveDifficulty,
   getModeStats,
   importSaveCode,
   loadCrackedCount,
   loadDailyStore,
+  loadFreeplayBoard,
   loadPrefs,
   loadSettings,
   loadStats,
@@ -22,6 +26,7 @@ import {
   resolveTheme,
   saveCrackedCount,
   saveDailyStore,
+  saveFreeplayBoard,
   savePrefs,
   saveSettings,
   saveStats,
@@ -345,4 +350,103 @@ test('summarizeAllTimeStats aggregates Daily, specialty, and Freeplay stats clea
   assert.equal(summary.freeplay.totalCracked, 7);
   assert.equal(summary.freeplay.modes.length, 2);
   assert.equal(summary.freeplay.modes[0].key, '4-classic-hard');
+});
+
+test('Freeplay board persistence saves in-progress boards, drops finished/corrupt boards, and stays local-only', () => {
+  const storage = createMemoryStorage();
+  const sampleBoard = {
+    size: 4,
+    mode: 'ultimate',
+    difficulty: 'nightmare',
+    puzzle: {
+      length: 4,
+      mode: 'ultimate',
+      difficulty: 'nightmare',
+      allowRepeats: true,
+      hasLiar: true,
+      oneShot: true,
+      secret: [2, 5, 5, 8],
+      liarIndex: 1,
+      grade: { tier: 3, directRounds: 0, hypotheses: 0 },
+      clues: [
+        {
+          digits: [2, 1, 3, 4],
+          placed: 1,
+          wrongPos: 0,
+          total: 1,
+          ambiguous: false,
+          redactedIndex: 2,
+          redactedIndices: [2],
+          isLiar: false,
+          truePlaced: 1,
+          trueWrongPos: 0,
+        },
+        {
+          digits: [9, 5, 0, 7],
+          placed: 0,
+          wrongPos: 0,
+          total: 0,
+          ambiguous: false,
+          redactedIndex: null,
+          isLiar: true,
+          truePlaced: 1,
+          trueWrongPos: 0,
+        },
+      ],
+    },
+    digits: [2, 0, 5, 8],
+    attempts: 1,
+    hintsUsed: 1,
+    digitMarks: [[5, 'in2'], [9, 'out']],
+    tileMarks: [['0-0', 'in']],
+    slotMarks: [['1-5', 'in']],
+    suspectedLiars: [1],
+    testedAttempts: [{ digits: [1, 2, 3, 4], feedback: 'Wrong' }],
+    revealedIndices: [0, 99, 0],
+    hintText: 'Hint 1/1: Digit 1 is 2 (locked).',
+  };
+
+  saveFreeplayBoard(storage, sampleBoard);
+  const loaded = loadFreeplayBoard(storage);
+  assert.ok(loaded);
+  assert.equal(loaded.size, 4);
+  assert.equal(loaded.mode, 'ultimate');
+  assert.deepEqual(loaded.puzzle.secret, [2, 5, 5, 8]);
+  assert.deepEqual(loaded.puzzle.clues[0].redactedIndices, [2]);
+  assert.deepEqual(loaded.digits, [2, 0, 5, 8]);
+  assert.deepEqual(loaded.digitMarks, [[5, 'in2'], [9, 'out']]);
+  assert.deepEqual(loaded.tileMarks, [['0-0', 'in']]);
+  assert.deepEqual(loaded.slotMarks, [['1-5', 'in']]);
+  assert.deepEqual(loaded.suspectedLiars, [1]);
+  assert.deepEqual(loaded.revealedIndices, [0]);
+  assert.equal(loaded.testedAttempts.length, 1);
+
+  // Local-only: excluded from cloud snapshot and CTC1 save codes
+  const snap = buildSnapshot(storage);
+  assert.equal('freeplay' in snap, false);
+  assert.equal('freeplayBoard' in snap, false);
+
+  // Finished boards clear the saved entry
+  saveFreeplayBoard(storage, { ...sampleBoard, unlocked: true });
+  assert.equal(loadFreeplayBoard(storage), null);
+  assert.equal(storage.getItem(FREEPLAY_STORAGE_KEY), null);
+
+  saveFreeplayBoard(storage, sampleBoard);
+  saveFreeplayBoard(storage, { ...sampleBoard, lockedOut: true });
+  assert.equal(loadFreeplayBoard(storage), null);
+
+  // Corrupt JSON or mismatched puzzle length returns null safely
+  storage.setItem(FREEPLAY_STORAGE_KEY, '{not-json');
+  assert.equal(loadFreeplayBoard(storage), null);
+  saveFreeplayBoard(storage, { ...sampleBoard, size: 3 });
+  assert.equal(loadFreeplayBoard(storage), null);
+
+  // clearFreeplayBoard and resetAllData clear persisted board
+  saveFreeplayBoard(storage, sampleBoard);
+  clearFreeplayBoard(storage);
+  assert.equal(loadFreeplayBoard(storage), null);
+
+  saveFreeplayBoard(storage, sampleBoard);
+  resetAllData(storage);
+  assert.equal(loadFreeplayBoard(storage), null);
 });

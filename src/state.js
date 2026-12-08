@@ -11,6 +11,7 @@ export const DAILY_STORAGE_KEY = 'crack-code-daily';
 export const SETTINGS_STORAGE_KEY = 'crack-code-settings';
 export const MUTE_STORAGE_KEY = 'crack-code-muted';
 export const SYNC_META_STORAGE_KEY = 'crack-code-sync-meta';
+export const FREEPLAY_STORAGE_KEY = 'crack-code-freeplay';
 export const SAVE_CODE_PREFIX = 'CTC1';
 
 export const DEFAULT_SETTINGS = {
@@ -196,6 +197,37 @@ function sanitizeMarkTuples(rawList, keyType) {
   return out;
 }
 
+function sanitizeDigitArray(rawDigits, length, fallback = null) {
+  if (
+    Array.isArray(rawDigits) &&
+    rawDigits.length === length &&
+    rawDigits.every((d) => Number.isInteger(d) && d >= 0 && d <= 9)
+  ) {
+    return rawDigits.slice();
+  }
+  return fallback ? fallback.slice() : null;
+}
+
+function sanitizeTestedAttempts(rawList, length = null) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList
+    .filter(
+      (e) =>
+        e &&
+        Array.isArray(e.digits) &&
+        (length === null || e.digits.length === length) &&
+        e.digits.every((d) => Number.isInteger(d) && d >= 0 && d <= 9) &&
+        typeof e.feedback === 'string'
+    )
+    .slice(0, 20)
+    .map((e) => ({ digits: e.digits.slice(), feedback: e.feedback.slice(0, 64) }));
+}
+
+function sanitizeSuspectedLiars(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList.filter((idx) => Number.isInteger(idx) && idx >= 0).slice(0, 20);
+}
+
 function sanitizeDailyEntry(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
     return null;
@@ -204,27 +236,9 @@ function sanitizeDailyEntry(entry) {
     entry.status === 'solved' || entry.status === 'locked_out' || entry.status === 'in_progress'
       ? entry.status
       : 'in_progress';
-  const digits =
-    Array.isArray(entry.digits) &&
-    entry.digits.length === 4 &&
-    entry.digits.every((d) => Number.isInteger(d) && d >= 0 && d <= 9)
-      ? entry.digits.slice()
-      : [0, 0, 0, 0];
-  const testedAttempts = Array.isArray(entry.testedAttempts)
-    ? entry.testedAttempts
-        .filter(
-          (e) =>
-            e &&
-            Array.isArray(e.digits) &&
-            e.digits.every((d) => Number.isInteger(d) && d >= 0 && d <= 9) &&
-            typeof e.feedback === 'string'
-        )
-        .slice(0, 20)
-        .map((e) => ({ digits: e.digits.slice(), feedback: e.feedback.slice(0, 64) }))
-    : [];
-  const suspectedLiars = Array.isArray(entry.suspectedLiars)
-    ? entry.suspectedLiars.filter((idx) => Number.isInteger(idx) && idx >= 0).slice(0, 20)
-    : [];
+  const digits = sanitizeDigitArray(entry.digits, 4, [0, 0, 0, 0]);
+  const testedAttempts = sanitizeTestedAttempts(entry.testedAttempts);
+  const suspectedLiars = sanitizeSuspectedLiars(entry.suspectedLiars);
 
   return {
     status,
@@ -295,6 +309,159 @@ export function loadDailyStore(storage) {
 
 export function saveDailyStore(storage, store) {
   writeStorage(storage, DAILY_STORAGE_KEY, JSON.stringify(store));
+}
+
+function sanitizePuzzleClue(rawClue, length) {
+  if (!rawClue || typeof rawClue !== 'object' || Array.isArray(rawClue)) return null;
+  const digits = sanitizeDigitArray(rawClue.digits, length);
+  if (!digits) return null;
+  if (
+    !Number.isInteger(rawClue.placed) ||
+    rawClue.placed < 0 ||
+    rawClue.placed > length ||
+    !Number.isInteger(rawClue.wrongPos) ||
+    rawClue.wrongPos < 0 ||
+    rawClue.wrongPos > length
+  ) {
+    return null;
+  }
+  const total = Number.isInteger(rawClue.total)
+    ? rawClue.total
+    : rawClue.placed + rawClue.wrongPos;
+  const redactedIndex =
+    Number.isInteger(rawClue.redactedIndex) &&
+    rawClue.redactedIndex >= 0 &&
+    rawClue.redactedIndex < length
+      ? rawClue.redactedIndex
+      : null;
+  const clue = {
+    digits,
+    placed: rawClue.placed,
+    wrongPos: rawClue.wrongPos,
+    total,
+    ambiguous: Boolean(rawClue.ambiguous),
+    redactedIndex,
+    isLiar: Boolean(rawClue.isLiar),
+    truePlaced: Number.isInteger(rawClue.truePlaced) ? rawClue.truePlaced : rawClue.placed,
+    trueWrongPos: Number.isInteger(rawClue.trueWrongPos) ? rawClue.trueWrongPos : rawClue.wrongPos,
+  };
+  if (Array.isArray(rawClue.redactedIndices)) {
+    const validIndices = rawClue.redactedIndices.filter(
+      (idx) => Number.isInteger(idx) && idx >= 0 && idx < length
+    );
+    if (validIndices.length > 0) {
+      clue.redactedIndices = [...new Set(validIndices)];
+    }
+  }
+  return clue;
+}
+
+function sanitizeFreeplayPuzzle(rawPuzzle, size, mode) {
+  if (!rawPuzzle || typeof rawPuzzle !== 'object' || Array.isArray(rawPuzzle)) return null;
+  if (rawPuzzle.length !== size || rawPuzzle.mode !== mode) return null;
+  const secret = sanitizeDigitArray(rawPuzzle.secret, size);
+  if (!secret || !Array.isArray(rawPuzzle.clues) || rawPuzzle.clues.length === 0 || rawPuzzle.clues.length > 16) {
+    return null;
+  }
+  const clues = [];
+  for (const rawClue of rawPuzzle.clues) {
+    const cleanClue = sanitizePuzzleClue(rawClue, size);
+    if (!cleanClue) return null;
+    clues.push(cleanClue);
+  }
+  const liarIndex =
+    Number.isInteger(rawPuzzle.liarIndex) &&
+    rawPuzzle.liarIndex >= 0 &&
+    rawPuzzle.liarIndex < clues.length
+      ? rawPuzzle.liarIndex
+      : null;
+  const rawGrade = rawPuzzle.grade;
+  const grade = {
+    tier: Number.isInteger(rawGrade?.tier) && rawGrade.tier >= 1 ? rawGrade.tier : 1,
+    directRounds:
+      Number.isInteger(rawGrade?.directRounds) && rawGrade.directRounds >= 0
+        ? rawGrade.directRounds
+        : 0,
+    hypotheses:
+      Number.isInteger(rawGrade?.hypotheses) && rawGrade.hypotheses >= 0
+        ? rawGrade.hypotheses
+        : 0,
+  };
+  return {
+    length: size,
+    mode,
+    difficulty: DIFFICULTIES.includes(rawPuzzle.difficulty)
+      ? rawPuzzle.difficulty
+      : getEffectiveDifficulty(mode, 'medium'),
+    allowRepeats: Boolean(rawPuzzle.allowRepeats),
+    hasLiar: Boolean(rawPuzzle.hasLiar),
+    oneShot: Boolean(rawPuzzle.oneShot),
+    secret,
+    liarIndex,
+    grade,
+    clues,
+  };
+}
+
+/**
+ * Validate and normalize an in-progress Freeplay board snapshot from localStorage.
+ * Finished boards (unlocked, revealed, lockedOut) return null so new sessions start fresh.
+ */
+export function sanitizeFreeplayBoard(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.unlocked || raw.revealed || raw.lockedOut) return null;
+
+  const size = raw.size === 3 || raw.size === 4 ? raw.size : null;
+  const mode = MODES.includes(raw.mode) ? raw.mode : null;
+  const difficulty = DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : null;
+  if (!size || !mode || !difficulty) return null;
+
+  const puzzle = sanitizeFreeplayPuzzle(raw.puzzle, size, mode);
+  if (!puzzle) return null;
+
+  const revealedIndices = Array.isArray(raw.revealedIndices)
+    ? [...new Set(raw.revealedIndices.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < size))]
+    : [];
+
+  return {
+    size,
+    mode,
+    difficulty,
+    puzzle,
+    digits: sanitizeDigitArray(raw.digits, size, new Array(size).fill(0)),
+    attempts: Number.isFinite(raw.attempts) && raw.attempts >= 0 ? Math.floor(raw.attempts) : 0,
+    hintsUsed: Number.isFinite(raw.hintsUsed) && raw.hintsUsed >= 0 ? Math.floor(raw.hintsUsed) : 0,
+    digitMarks: sanitizeMarkTuples(raw.digitMarks, 'number').slice(0, 10),
+    tileMarks: sanitizeMarkTuples(raw.tileMarks, 'tile').slice(0, 80),
+    slotMarks: sanitizeMarkTuples(raw.slotMarks, 'string').slice(0, 40),
+    suspectedLiars: sanitizeSuspectedLiars(raw.suspectedLiars),
+    testedAttempts: sanitizeTestedAttempts(raw.testedAttempts, size),
+    revealedIndices,
+    hintText: typeof raw.hintText === 'string' ? raw.hintText.slice(0, 200) : '',
+  };
+}
+
+export function loadFreeplayBoard(storage) {
+  try {
+    const raw = readStorage(storage, FREEPLAY_STORAGE_KEY);
+    if (!raw) return null;
+    return sanitizeFreeplayBoard(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function saveFreeplayBoard(storage, board) {
+  const clean = sanitizeFreeplayBoard(board);
+  if (!clean) {
+    removeStorage(storage, FREEPLAY_STORAGE_KEY);
+    return;
+  }
+  writeStorage(storage, FREEPLAY_STORAGE_KEY, JSON.stringify(clean));
+}
+
+export function clearFreeplayBoard(storage) {
+  removeStorage(storage, FREEPLAY_STORAGE_KEY);
 }
 
 export function recordDailyCompletion(store, dateKey, todayKey, entryData) {
@@ -743,6 +910,7 @@ export function resetAllData(storage) {
   removeStorage(storage, DAILY_STORAGE_KEY);
   removeStorage(storage, SETTINGS_STORAGE_KEY);
   removeStorage(storage, SYNC_META_STORAGE_KEY);
+  removeStorage(storage, FREEPLAY_STORAGE_KEY);
 }
 
 /**

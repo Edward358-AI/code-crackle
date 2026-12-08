@@ -23,6 +23,7 @@ import {
   isOneShotMode,
 } from './puzzle.js';
 import {
+  clearFreeplayBoard,
   evaluateDailyUnlockStep,
   evaluateUnlockStep,
   exportSaveCode,
@@ -31,6 +32,7 @@ import {
   importSaveCode,
   loadCrackedCount,
   loadDailyStore,
+  loadFreeplayBoard,
   loadPrefs,
   loadSettings,
   loadStats,
@@ -40,6 +42,7 @@ import {
   resetModeStreak,
   saveCrackedCount,
   saveDailyStore,
+  saveFreeplayBoard,
   savePrefs,
   saveSettings,
   saveStats,
@@ -294,6 +297,20 @@ function clearPendingConfirmations() {
   renderControls();
 }
 
+function serializeBoardScratchpad() {
+  return {
+    testedAttempts: state.testedAttempts.map((e) => ({
+      digits: e.digits.slice(),
+      feedback: e.feedback,
+    })),
+    digits: state.digits.slice(),
+    digitMarks: [...state.digitMarks.entries()],
+    tileMarks: [...state.tileMarks.entries()],
+    slotMarks: [...state.slotMarks.entries()],
+    suspectedLiars: [...state.suspectedLiars],
+  };
+}
+
 function serializeCurrentDailyEntry() {
   const status = state.unlocked
     ? 'solved'
@@ -305,17 +322,9 @@ function serializeCurrentDailyEntry() {
     bonusRevealed: state.bonusRevealed,
     attempts: state.attempts,
     wrongAttempts: state.wrongAttempts,
-    testedAttempts: state.testedAttempts.map((e) => ({
-      digits: e.digits.slice(),
-      feedback: e.feedback,
-    })),
-    digits: state.digits.slice(),
+    ...serializeBoardScratchpad(),
     elapsedSeconds: state.elapsedSeconds,
     stars: state.dailyData?.stars ?? 0,
-    digitMarks: [...state.digitMarks.entries()],
-    tileMarks: [...state.tileMarks.entries()],
-    slotMarks: [...state.slotMarks.entries()],
-    suspectedLiars: [...state.suspectedLiars],
     score: state.dailyScore,
     rank: state.dailyRank,
     isArchive: state.dailyDateKey !== state.todayKey,
@@ -335,6 +344,37 @@ function persistDailyProgress(shouldSync = true) {
   if (shouldSync) sync.schedulePush();
 }
 
+function serializeCurrentFreeplayBoard() {
+  return {
+    size: state.size,
+    mode: state.mode,
+    difficulty: state.difficulty,
+    puzzle: state.puzzle,
+    attempts: state.attempts,
+    hintsUsed: state.hintsUsed,
+    ...serializeBoardScratchpad(),
+    revealedIndices: [...state.revealedIndices],
+    hintText: hintBannerEl.hidden ? '' : hintBannerEl.textContent,
+  };
+}
+
+function persistFreeplayProgress() {
+  if (state.view !== 'freeplay' || !state.puzzle) return;
+  if (isRoundOver()) {
+    clearFreeplayBoard(storage);
+    return;
+  }
+  saveFreeplayBoard(storage, serializeCurrentFreeplayBoard());
+}
+
+function persistBoardProgress(shouldSync = true) {
+  if (state.view === 'daily') {
+    persistDailyProgress(shouldSync);
+  } else {
+    persistFreeplayProgress();
+  }
+}
+
 function reloadStateFromStorage({ restartFreeplay = false } = {}) {
   const prefs = loadPrefs(storage);
   state.cracked = loadCrackedCount(storage);
@@ -347,6 +387,9 @@ function reloadStateFromStorage({ restartFreeplay = false } = {}) {
     state.mode = prefs.mode;
     state.difficulty = prefs.difficulty;
     state.freeplaySnapshot = null;
+    if (restartFreeplay) {
+      clearFreeplayBoard(storage);
+    }
   }
 
   applySettings();
@@ -396,28 +439,10 @@ const sync = createSyncManager({
 function saveFreeplaySnapshot() {
   if (!state.puzzle) return;
   state.freeplaySnapshot = {
-    size: state.size,
-    mode: state.mode,
-    difficulty: state.difficulty,
-    puzzle: state.puzzle,
-    digits: state.digits.slice(),
-    attempts: state.attempts,
+    ...serializeCurrentFreeplayBoard(),
     unlocked: state.unlocked,
     revealed: state.revealed,
     lockedOut: state.lockedOut,
-    confirmUnlock: state.confirmUnlock,
-    confirmReveal: state.confirmReveal,
-    hintsUsed: state.hintsUsed,
-    digitMarks: new Map(state.digitMarks),
-    tileMarks: new Map(state.tileMarks),
-    slotMarks: new Map(state.slotMarks),
-    suspectedLiars: new Set(state.suspectedLiars),
-    testedAttempts: state.testedAttempts.map((e) => ({
-      digits: e.digits.slice(),
-      feedback: e.feedback,
-    })),
-    revealedIndices: new Set(state.revealedIndices),
-    hintText: hintBannerEl.hidden ? '' : hintBannerEl.textContent,
   };
 }
 
@@ -458,7 +483,7 @@ function setDigit(index, value) {
   playTick();
   triggerHaptic(8);
   syncDials(index);
-  persistDailyProgress();
+  persistBoardProgress();
 }
 
 function buildDials(size) {
@@ -671,7 +696,7 @@ function clearAllMarks() {
   triggerHaptic(8);
   syncClues();
   syncScratchpad();
-  persistDailyProgress();
+  persistBoardProgress();
 }
 
 function clearTileMarksForDigit(digit) {
@@ -753,14 +778,14 @@ function toggleDigitMark(digit, rowIndex = null, pos = null) {
 
   syncClues();
   syncScratchpad();
-  persistDailyProgress();
+  persistBoardProgress();
 }
 
 function toggleSlotMark(slotIndex, digit) {
   clearPendingConfirmations();
   cycleMark(state.slotMarks, `${slotIndex}-${digit}`);
   syncScratchpad();
-  persistDailyProgress();
+  persistBoardProgress();
 }
 
 function createClueRowElement(clue, idx, isBonus = false) {
@@ -817,7 +842,7 @@ function createClueRowElement(clue, idx, isBonus = false) {
         state.suspectedLiars.add(idx);
       }
       syncClues();
-      persistDailyProgress();
+      persistBoardProgress();
     });
     li.append(digitsWrap, feedbackEl, liarBtn);
   } else {
@@ -1601,50 +1626,55 @@ function startNewPuzzle(
   renderAttemptsLog();
   renderStatus();
   renderControls();
+  persistFreeplayProgress();
+}
+
+function restoreFreeplaySnapshot(snap) {
+  state.view = 'freeplay';
+  state.size = snap.size;
+  state.mode = snap.mode;
+  state.difficulty = snap.difficulty;
+  state.puzzle = snap.puzzle;
+  state.digits = snap.digits.slice();
+  state.attempts = snap.attempts;
+  state.unlocked = Boolean(snap.unlocked);
+  state.revealed = Boolean(snap.revealed);
+  state.lockedOut = Boolean(snap.lockedOut);
+  state.confirmUnlock = false;
+  state.confirmReveal = false;
+  state.hintsUsed = snap.hintsUsed;
+  state.digitMarks = new Map(snap.digitMarks);
+  state.tileMarks = new Map(snap.tileMarks ?? []);
+  state.slotMarks = new Map(snap.slotMarks);
+  state.suspectedLiars = new Set(snap.suspectedLiars);
+  state.testedAttempts = snap.testedAttempts.map((e) => ({
+    digits: e.digits.slice(),
+    feedback: e.feedback,
+  }));
+  state.revealedIndices = new Set(snap.revealedIndices);
+  state.duplicateIndices = new Set();
+
+  resetPadlockVisualState();
+  if (state.unlocked) padlockEl.classList.add('is-unlocked');
+  if (state.revealed) padlockEl.classList.add('is-revealed');
+  if (state.lockedOut) padlockEl.classList.add('is-locked-out');
+  hintBannerEl.hidden = !snap.hintText;
+  hintBannerEl.textContent = snap.hintText;
+
+  syncDials();
+  buildClues();
+  syncScratchpad();
+  renderAttemptsLog();
+  renderStatus();
+  renderControls();
 }
 
 function switchToFreeplay() {
   if (state.view === 'freeplay') return;
   persistDailyProgress();
-  if (state.freeplaySnapshot) {
-    const snap = state.freeplaySnapshot;
-    state.view = 'freeplay';
-    state.size = snap.size;
-    state.mode = snap.mode;
-    state.difficulty = snap.difficulty;
-    state.puzzle = snap.puzzle;
-    state.digits = snap.digits.slice();
-    state.attempts = snap.attempts;
-    state.unlocked = snap.unlocked;
-    state.revealed = snap.revealed;
-    state.lockedOut = snap.lockedOut;
-    state.confirmUnlock = false;
-    state.confirmReveal = false;
-    state.hintsUsed = snap.hintsUsed;
-    state.digitMarks = new Map(snap.digitMarks);
-    state.tileMarks = new Map(snap.tileMarks ?? []);
-    state.slotMarks = new Map(snap.slotMarks);
-    state.suspectedLiars = new Set(snap.suspectedLiars);
-    state.testedAttempts = snap.testedAttempts.map((e) => ({
-      digits: e.digits.slice(),
-      feedback: e.feedback,
-    }));
-    state.revealedIndices = new Set(snap.revealedIndices);
-    state.duplicateIndices = new Set();
-
-    resetPadlockVisualState();
-    if (state.unlocked) padlockEl.classList.add('is-unlocked');
-    if (state.revealed) padlockEl.classList.add('is-revealed');
-    if (state.lockedOut) padlockEl.classList.add('is-locked-out');
-    hintBannerEl.hidden = !snap.hintText;
-    hintBannerEl.textContent = snap.hintText;
-
-    syncDials();
-    buildClues();
-    syncScratchpad();
-    renderAttemptsLog();
-    renderStatus();
-    renderControls();
+  const savedSnap = state.freeplaySnapshot ?? loadFreeplayBoard(storage);
+  if (savedSnap) {
+    restoreFreeplaySnapshot(savedSnap);
     return;
   }
   startNewPuzzle(state.size, state.mode, state.difficulty);
@@ -1840,6 +1870,7 @@ function handleUnlock() {
       state.hintsUsed
     );
     saveStats(storage, state.stats);
+    clearFreeplayBoard(storage);
     sync.schedulePush({ immediate: true });
 
     if (state.errorTimeoutId) {
@@ -1882,6 +1913,7 @@ function handleUnlock() {
       state.difficulty
     );
     saveStats(storage, state.stats);
+    clearFreeplayBoard(storage);
     sync.schedulePush({ immediate: true });
 
     padlockEl.classList.remove('is-error', 'is-shaking');
@@ -1900,6 +1932,7 @@ function handleUnlock() {
     return;
   }
 
+  persistFreeplayProgress();
   triggerTransientFeedback('error');
 }
 
@@ -1971,6 +2004,7 @@ function handleHint() {
 
   syncDials(hint.index);
   renderControls();
+  persistFreeplayProgress();
 }
 
 function handleReveal() {
@@ -1999,6 +2033,7 @@ function handleReveal() {
     state.difficulty
   );
   saveStats(storage, state.stats);
+  clearFreeplayBoard(storage);
   sync.schedulePush({ immediate: true });
 
   padlockEl.classList.remove('is-error', 'is-shaking');
