@@ -161,10 +161,15 @@ function sanitizeMarkTuples(rawList, keyType) {
   for (const item of rawList) {
     if (!Array.isArray(item) || item.length !== 2) continue;
     const [k, v] = item;
-    if (v !== 'out' && v !== 'in' && !(keyType === 'number' && v === 'in2')) continue;
+    const validVal =
+      v === 'out' ||
+      v === 'in' ||
+      (keyType === 'number' && v === 'in2') ||
+      (keyType === 'tile' && v === 'neutral');
+    if (!validVal) continue;
     if (keyType === 'number' && Number.isInteger(k) && k >= 0 && k <= 9) {
       out.push([k, v]);
-    } else if (keyType === 'string' && typeof k === 'string') {
+    } else if ((keyType === 'string' || keyType === 'tile') && typeof k === 'string') {
       out.push([k, v]);
     }
   }
@@ -213,6 +218,7 @@ function sanitizeDailyEntry(entry) {
       Number.isFinite(entry.elapsedSeconds) && entry.elapsedSeconds >= 0 ? Math.floor(entry.elapsedSeconds) : 0,
     stars: Number.isFinite(entry.stars) && entry.stars >= 0 ? Math.floor(entry.stars) : 0,
     digitMarks: sanitizeMarkTuples(entry.digitMarks, 'number'),
+    tileMarks: sanitizeMarkTuples(entry.tileMarks, 'tile'),
     slotMarks: sanitizeMarkTuples(entry.slotMarks, 'string'),
     suspectedLiars,
     score: Number.isFinite(entry.score) && entry.score >= 0 ? Math.floor(entry.score) : 0,

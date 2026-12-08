@@ -863,25 +863,6 @@ body.is-modal-open {
   border-color: var(--positive);
 }
 
-.clue-digit.is-in2,
-.scratchpad-cell.is-in2 {
-  box-shadow: inset 0 0 0 1px var(--positive);
-}
-
-.clue-digit.is-in2::after,
-.scratchpad-cell.is-in2::after {
-  content: '×2';
-  position: absolute;
-  top: 1px;
-  right: 2px;
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: var(--positive-ink);
-  pointer-events: none;
-}
-
 .clue-digit.is-redacted {
   background: var(--bg-subtle);
   color: var(--text-muted);

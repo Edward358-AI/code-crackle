@@ -248,6 +248,7 @@ test('settings persistence, Base64 save export/import, checksum rejection, and r
         digits: [99, 'bad'],
         testedAttempts: [{ digits: null, feedback: 'Wrong' }, { digits: [1, 2, 3, 4], feedback: 'Wrong' }],
         digitMarks: [[99, 'out'], [3, 'bad'], [2, 'in'], [4, 'in2']],
+        tileMarks: [['0-2', 'out'], ['0-0', 'neutral'], ['1-1', 'in'], ['2-0', 'in2'], [5, 'out']],
         slotMarks: [['0-4', 'in2'], ['1-5', 'in']],
       },
       '2026-12-05': 'corrupt',
@@ -257,6 +258,7 @@ test('settings persistence, Base64 save export/import, checksum rejection, and r
   assert.deepEqual(sanitized.entries['2026-12-07'].digits, [0, 0, 0, 0]);
   assert.equal(sanitized.entries['2026-12-07'].testedAttempts.length, 1);
   assert.deepEqual(sanitized.entries['2026-12-07'].digitMarks, [[2, 'in'], [4, 'in2']]);
+  assert.deepEqual(sanitized.entries['2026-12-07'].tileMarks, [['0-2', 'out'], ['0-0', 'neutral'], ['1-1', 'in']]);
   assert.deepEqual(sanitized.entries['2026-12-07'].slotMarks, [['1-5', 'in']]);
   assert.equal(sanitized.entries['2026-12-05'], undefined);
 

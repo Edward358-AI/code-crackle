@@ -137,8 +137,7 @@ const state = {
   confirmReset: false,
   hintsUsed: 0,
   digitMarks: new Map(),
-  // shortcut: preferredCopies is in-memory only; reload falls back to first copy while preserving mark state
-  preferredCopies: new Map(),
+  tileMarks: new Map(),
   slotMarks: new Map(),
   suspectedLiars: new Set(),
   testedAttempts: [],
@@ -344,6 +343,7 @@ function serializeCurrentDailyEntry() {
     elapsedSeconds: state.elapsedSeconds,
     stars: state.dailyData?.stars ?? 0,
     digitMarks: [...state.digitMarks.entries()],
+    tileMarks: [...state.tileMarks.entries()],
     slotMarks: [...state.slotMarks.entries()],
     suspectedLiars: [...state.suspectedLiars],
     score: state.dailyScore,
@@ -380,7 +380,7 @@ function saveFreeplaySnapshot() {
     confirmReveal: state.confirmReveal,
     hintsUsed: state.hintsUsed,
     digitMarks: new Map(state.digitMarks),
-    preferredCopies: new Map(state.preferredCopies),
+    tileMarks: new Map(state.tileMarks),
     slotMarks: new Map(state.slotMarks),
     suspectedLiars: new Set(state.suspectedLiars),
     testedAttempts: state.testedAttempts.map((e) => ({
@@ -582,40 +582,34 @@ function syncDials(rollingIndex = -1) {
   }
 }
 
-function cycleMark(map, key, allowIn2 = false) {
+function cycleMark(map, key) {
   const curr = map.get(key);
   if (!curr) {
     map.set(key, 'out');
   } else if (curr === 'out') {
     map.set(key, 'in');
-  } else if (curr === 'in' && allowIn2) {
-    map.set(key, 'in2');
   } else {
     map.delete(key);
   }
 }
 
-function applyMarkToButton(btn, mark, baseLabel, allowIn2 = false) {
+function applyMarkToButton(btn, mark, baseLabel) {
   btn.classList.toggle('is-out', mark === 'out');
-  btn.classList.toggle('is-in', mark === 'in' || mark === 'in2');
-  btn.classList.toggle('is-in2', mark === 'in2');
+  btn.classList.toggle('is-in', mark === 'in');
   btn.dataset.mark = mark ?? 'neutral';
   const suffix =
     mark === 'out'
       ? 'marked out (tap to mark in)'
       : mark === 'in'
-        ? allowIn2
-          ? 'marked in ×1 (tap to mark ×2)'
-          : 'marked in (tap to clear)'
-        : mark === 'in2'
-          ? 'marked in ×2 (tap to clear)'
-          : 'neutral (tap to mark out)';
+        ? 'marked in (tap to clear)'
+        : 'neutral (tap to mark out)';
   btn.setAttribute('aria-label', `${baseLabel}: ${suffix}`);
 }
 
 function hasAnyMarks() {
   return (
     state.digitMarks.size > 0 ||
+    state.tileMarks.size > 0 ||
     state.slotMarks.size > 0 ||
     state.suspectedLiars.size > 0
   );
@@ -631,7 +625,7 @@ function clearAllMarks() {
   clearPendingConfirmations();
   if (!hasAnyMarks()) return;
   state.digitMarks.clear();
-  state.preferredCopies.clear();
+  state.tileMarks.clear();
   state.slotMarks.clear();
   state.suspectedLiars.clear();
   triggerHaptic(8);
@@ -640,11 +634,27 @@ function clearAllMarks() {
   persistDailyProgress();
 }
 
-function clearPreferredCopiesForDigit(digit) {
-  const suffix = `-${digit}`;
-  for (const k of state.preferredCopies.keys()) {
-    if (k.endsWith(suffix)) state.preferredCopies.delete(k);
+function clearTileMarksForDigit(digit) {
+  for (const row of clueRows) {
+    for (const tile of row.tiles) {
+      if (tile.digit === digit) {
+        state.tileMarks.delete(`${row.index}-${tile.pos}`);
+      }
+    }
   }
+}
+
+function resolveDuplicateTileMark(rowIndex, positions, pos, tileMarks = state.tileMarks) {
+  const key = `${rowIndex}-${pos}`;
+  if (tileMarks.has(key)) {
+    const val = tileMarks.get(key);
+    return val === 'neutral' ? null : val;
+  }
+  const hasExplicitIn = positions.some((p) => tileMarks.get(`${rowIndex}-${p}`) === 'in');
+  if (hasExplicitIn) return null;
+  const fallbackPrimary =
+    positions.find((p) => !tileMarks.has(`${rowIndex}-${p}`)) ?? positions[0];
+  return pos === fallbackPrimary ? 'in' : null;
 }
 
 function getVisiblePositionsForDigit(row, digit, roundOver) {
@@ -659,34 +669,48 @@ function getVisiblePositionsForDigit(row, digit, roundOver) {
 
 function toggleDigitMark(digit, rowIndex = null, pos = null) {
   clearPendingConfirmations();
-  const allowIn2 = Boolean(state.puzzle?.allowRepeats);
-  const curr = state.digitMarks.get(digit);
   const row = rowIndex !== null ? clueRows.find((r) => r.index === rowIndex) : null;
   const positions = row && pos !== null ? getVisiblePositionsForDigit(row, digit, isRoundOver()) : [];
 
-  if (positions.length >= 2) {
-    const prefKey = `${rowIndex}-${digit}`;
-    if (curr === 'out') {
-      state.digitMarks.set(digit, 'in');
-      state.preferredCopies.set(prefKey, pos);
-    } else if (curr === 'in') {
-      const savedPos = state.preferredCopies.get(prefKey);
-      const activePos = positions.includes(savedPos) ? savedPos : positions[0];
-      if (pos !== activePos) {
-        state.preferredCopies.set(prefKey, pos);
-      } else {
-        cycleMark(state.digitMarks, digit, allowIn2);
-      }
-    } else {
-      cycleMark(state.digitMarks, digit, allowIn2);
+  if (rowIndex === null || pos === null) {
+    cycleMark(state.digitMarks, digit);
+    clearTileMarksForDigit(digit);
+  } else if (positions.length < 2) {
+    cycleMark(state.digitMarks, digit);
+    if (!state.digitMarks.has(digit) || state.digitMarks.get(digit) === 'out') {
+      clearTileMarksForDigit(digit);
     }
   } else {
-    cycleMark(state.digitMarks, digit, allowIn2);
+    const currGlobal = state.digitMarks.get(digit);
+    if (!currGlobal) {
+      state.digitMarks.set(digit, 'out');
+      clearTileMarksForDigit(digit);
+    } else if (currGlobal === 'out') {
+      state.digitMarks.set(digit, 'in');
+      clearTileMarksForDigit(digit);
+      state.tileMarks.set(`${rowIndex}-${pos}`, 'in');
+    } else {
+      const eff = new Map(
+        positions.map((p) => [p, resolveDuplicateTileMark(rowIndex, positions, p)])
+      );
+      const thisMark = eff.get(pos);
+      const otherInCount = positions.filter((p) => p !== pos && eff.get(p) === 'in').length;
+      if (thisMark === 'in' && otherInCount === 0) {
+        state.digitMarks.delete(digit);
+        clearTileMarksForDigit(digit);
+      } else {
+        for (const p of positions) {
+          if (p !== pos && eff.get(p) === 'in') {
+            state.tileMarks.set(`${rowIndex}-${p}`, 'in');
+          }
+        }
+        const nextLocal =
+          thisMark === null ? 'out' : thisMark === 'out' ? 'in' : 'neutral';
+        state.tileMarks.set(`${rowIndex}-${pos}`, nextLocal);
+      }
+    }
   }
 
-  if (!state.digitMarks.has(digit)) {
-    clearPreferredCopiesForDigit(digit);
-  }
   syncClues();
   syncScratchpad();
   persistDailyProgress();
@@ -800,7 +824,6 @@ function buildClues() {
 
 function syncClues() {
   const roundOver = isRoundOver();
-  const allowIn2 = Boolean(state.puzzle?.allowRepeats);
 
   for (const row of clueRows) {
     const { li, tiles, feedbackEl, liarBtn, clue, index, isBonus } = row;
@@ -839,20 +862,6 @@ function syncClues() {
       list.push(tile.pos);
     }
 
-    const litByDigit = new Map();
-    for (const [digit, positions] of posByDigit) {
-      const rawMark = state.digitMarks.get(digit);
-      if (rawMark !== 'in' && rawMark !== 'in2') continue;
-      const pref = state.preferredCopies.get(`${index}-${digit}`);
-      const primary = positions.includes(pref) ? pref : positions[0];
-      const lit = new Set([primary]);
-      if (rawMark === 'in2' && positions.length >= 2) {
-        const second = positions.find((p) => p !== primary);
-        if (second !== undefined) lit.add(second);
-      }
-      litByDigit.set(digit, lit);
-    }
-
     for (const tile of tiles) {
       const { btn, digit, pos, isRedactedSlot } = tile;
       if (isRedactedSlot) {
@@ -864,22 +873,23 @@ function syncClues() {
         } else {
           btn.textContent = '?';
           btn.classList.add('is-redacted');
-          btn.classList.remove('is-unmasked', 'is-out', 'is-in', 'is-in2');
+          btn.classList.remove('is-unmasked', 'is-out', 'is-in');
           btn.disabled = true;
           btn.setAttribute('aria-label', 'Redacted digit');
           continue;
         }
       }
       const rawMark = state.digitMarks.get(digit);
+      const positions = posByDigit.get(digit) ?? [];
       const tileMark =
         rawMark === 'out'
           ? 'out'
-          : rawMark === 'in' || rawMark === 'in2'
-            ? litByDigit.get(digit)?.has(pos)
-              ? rawMark
-              : null
+          : rawMark === 'in'
+            ? positions.length >= 2
+              ? resolveDuplicateTileMark(index, positions, pos)
+              : 'in'
             : null;
-      applyMarkToButton(btn, tileMark, `Digit ${digit}`, allowIn2);
+      applyMarkToButton(btn, tileMark, `Digit ${digit}`);
     }
   }
 
@@ -939,13 +949,11 @@ function syncScratchpad() {
     buildScratchpadSlots(state.size);
   }
 
-  const allowIn2 = Boolean(state.puzzle?.allowRepeats);
   for (let d = 0; d <= 9; d++) {
     applyMarkToButton(
       scratchpadDigitButtons[d],
       state.digitMarks.get(d),
-      `Scratchpad digit ${d}`,
-      allowIn2
+      `Scratchpad digit ${d}`
     );
   }
 
@@ -1490,8 +1498,13 @@ function loadDailyRound(dateKey = state.dailyDateKey) {
         feedback: e.feedback,
       }))
     : [];
-  state.digitMarks = new Map(Array.isArray(saved?.digitMarks) ? saved.digitMarks : []);
-  state.preferredCopies.clear();
+  state.digitMarks = new Map(
+    (Array.isArray(saved?.digitMarks) ? saved.digitMarks : []).map(([k, v]) => [
+      k,
+      v === 'in2' ? 'in' : v,
+    ])
+  );
+  state.tileMarks = new Map(Array.isArray(saved?.tileMarks) ? saved.tileMarks : []);
   state.slotMarks = new Map(Array.isArray(saved?.slotMarks) ? saved.slotMarks : []);
   state.suspectedLiars = new Set(Array.isArray(saved?.suspectedLiars) ? saved.suspectedLiars : []);
   state.revealedIndices = new Set();
@@ -1545,7 +1558,7 @@ function startNewPuzzle(
   state.confirmReveal = false;
   state.hintsUsed = 0;
   state.digitMarks.clear();
-  state.preferredCopies.clear();
+  state.tileMarks.clear();
   state.slotMarks.clear();
   state.suspectedLiars.clear();
   state.testedAttempts = [];
@@ -1584,7 +1597,7 @@ function switchToFreeplay() {
     state.confirmReveal = false;
     state.hintsUsed = snap.hintsUsed;
     state.digitMarks = new Map(snap.digitMarks);
-    state.preferredCopies = new Map(snap.preferredCopies ?? []);
+    state.tileMarks = new Map(snap.tileMarks ?? []);
     state.slotMarks = new Map(snap.slotMarks);
     state.suspectedLiars = new Set(snap.suspectedLiars);
     state.testedAttempts = snap.testedAttempts.map((e) => ({
