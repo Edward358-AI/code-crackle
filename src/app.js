@@ -1401,7 +1401,9 @@ function renderControls() {
     dailyTimerEl.textContent = formatElapsed(state.elapsedSeconds);
     dailyTimerEl.hidden = !state.settings.showTimer;
 
-    dailySpecialtyRuleEl.textContent = rule?.summary ?? schedule.shortRule;
+    const rawRuleText = rule?.summary ?? schedule.shortRule ?? '';
+    dailySpecialtyRuleEl.textContent = rawRuleText.replace(/^Rule:\s*/i, '');
+    dailySpecialtyStripEl.dataset.emphasis = schedule.id === 'classic' ? 'classic' : 'special';
     const ratingHidden = state.settings.hideDailyRating && !finished;
     dailyRatingBadgeEl.textContent = ratingHidden ? 'Rating hidden' : formatStars(stars);
     dailyRatingBadgeEl.classList.toggle('is-hidden-rating', ratingHidden);
