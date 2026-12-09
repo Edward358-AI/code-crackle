@@ -487,33 +487,63 @@ function applyBlackoutRedactions(
   calibrated = false
 ) {
   if (calibrated) {
-    const wantTotal = targetStars <= 2 ? 3 : targetStars === 3 ? 4 : targetStars === 4 ? 5 : 6;
-    const maxDoubleRows = targetStars <= 2 ? 0 : targetStars <= 4 ? 1 : 2;
-    let total = countTotalRedactions(clues);
-    let doubled = 0;
+    const wantTotal = targetStars <= 2 ? 5 : targetStars === 3 ? 7 : targetStars === 4 ? 8 : 9;
+    const minDouble = targetStars <= 2 ? 1 : 2;
+    const maxDoubleRows = targetStars <= 2 ? 1 : targetStars <= 4 ? 2 : 3;
+    const secretSet = secretForBias ? new Set(secretForBias) : null;
 
-    if (maxDoubleRows > 0) {
-      const secretSet = secretForBias ? new Set(secretForBias) : null;
-      const order = shuffleWithRng(
-        clues.map((_, i) => i),
-        rng
-      );
-      for (const idx of order) {
-        if (doubled >= maxDoubleRows || total + 2 > wantTotal) break;
-        const clue = clues[idx];
-        if (getRedactedIndices(clue).length > 0) continue;
-        let positions = shuffleWithRng([0, 1, 2, 3], rng);
-        if (secretSet) {
-          positions = [
-            ...positions.filter((p) => secretSet.has(clue.digits[p])),
-            ...positions.filter((p) => !secretSet.has(clue.digits[p])),
-          ];
+    // Pass 1: put 1 '?' on as many rows as possible while reserving headroom for minDouble upgrades
+    let total = applySingleSlotRedactions(
+      clues,
+      length,
+      allowRepeats,
+      pool,
+      Math.min(clues.length, Math.max(1, wantTotal - minDouble)),
+      rng,
+      secretForBias
+    );
+
+    // Pass 2: upgrade rows to double-'?' up to maxDoubleRows while staying <= wantTotal
+    let doubled = 0;
+    const order = shuffleWithRng(
+      clues.map((_, i) => i),
+      rng
+    );
+    for (const idx of order) {
+      if (doubled >= maxDoubleRows || total >= wantTotal) break;
+      const clue = clues[idx];
+      const existing = getRedactedIndices(clue);
+      if (existing.length >= 2) continue;
+      if (existing.length === 0 && total + 2 > wantTotal) continue;
+
+      const prevSingle = clue.redactedIndex;
+      let candidatePositions = shuffleWithRng([0, 1, 2, 3], rng);
+      if (secretSet) {
+        candidatePositions = [
+          ...candidatePositions.filter((p) => secretSet.has(clue.digits[p])),
+          ...candidatePositions.filter((p) => !secretSet.has(clue.digits[p])),
+        ];
+      }
+
+      let upgraded = false;
+      if (existing.length === 1) {
+        const firstPos = existing[0];
+        for (const secondPos of candidatePositions) {
+          if (secondPos === firstPos) continue;
+          clue.redactedIndex = null;
+          clue.redactedIndices = [firstPos, secondPos].sort((a, b) => a - b);
+          if (hasUniqueSolution(clues, length, allowRepeats, pool)) {
+            total += 1;
+            doubled++;
+            upgraded = true;
+            break;
+          }
         }
-        let upgraded = false;
-        for (let i = 0; i < positions.length && !upgraded; i++) {
-          for (let j = i + 1; j < positions.length; j++) {
+      } else {
+        for (let i = 0; i < candidatePositions.length && !upgraded; i++) {
+          for (let j = i + 1; j < candidatePositions.length; j++) {
             clue.redactedIndex = null;
-            clue.redactedIndices = [positions[i], positions[j]].sort((a, b) => a - b);
+            clue.redactedIndices = [candidatePositions[i], candidatePositions[j]].sort((a, b) => a - b);
             if (hasUniqueSolution(clues, length, allowRepeats, pool)) {
               total += 2;
               doubled++;
@@ -522,21 +552,15 @@ function applyBlackoutRedactions(
             }
           }
         }
-        if (!upgraded) {
-          clue.redactedIndices = null;
-        }
+      }
+
+      if (!upgraded) {
+        clue.redactedIndices = null;
+        clue.redactedIndex = prevSingle;
       }
     }
 
-    return applySingleSlotRedactions(
-      clues,
-      length,
-      allowRepeats,
-      pool,
-      wantTotal,
-      rng,
-      secretForBias
-    );
+    return total;
   }
 
   const wantTotal = targetStars <= 2 ? 2 : targetStars === 3 ? 3 : targetStars === 4 ? 4 : 5;
@@ -758,14 +782,13 @@ function selectCluesForPool({
   let pruned;
 
   if (calibrated && specialtyId === 'blackout' && !relaxedMode) {
-    // Top up supporting clues before redacting so 3–6 '?' blackout redactions stay uniquely solvable
-    const baseClueTarget = targetStars <= 2 ? 5 : 6;
-    for (let s = 0; s < 48 && clues.length < baseClueTarget; s++) {
+    // Top up supporting clues before redacting so 5–9 '?' blackout redactions stay uniquely solvable and fair
+    const baseClueTarget = targetStars <= 3 ? 6 : 7;
+    for (let s = 0; s < 64 && clues.length < baseClueTarget; s++) {
       const guess = guessSpace[Math.floor(rng() * guessSpace.length)];
       const fb = evaluateGuess(secret, guess);
       fb.digits = guess;
       if (!isAllowedFb(fb, clues, false)) continue;
-      if (targetStars >= 3 && fb.placed >= 1 && rng() < 0.7) continue;
       clues.push(buildClueObj(guess, fb.placed, fb.wrongPos));
     }
 
@@ -773,9 +796,10 @@ function selectCluesForPool({
     pruned = pruneUniqueClues(clues);
 
     const totalQ = countTotalRedactions(pruned);
-    const hasDouble = pruned.some((c) => getRedactedIndices(c).length >= 2);
-    const minQ = targetStars <= 2 ? 3 : targetStars <= 4 ? 4 : 5;
-    if (totalQ < minQ || (targetStars >= 3 && !hasDouble) || pruned.length > 6) {
+    const doubleRows = pruned.filter((c) => getRedactedIndices(c).length >= 2).length;
+    const minQ = targetStars <= 2 ? 5 : targetStars === 3 ? 6 : targetStars === 4 ? 7 : 8;
+    const minDouble = targetStars <= 2 ? 1 : 2;
+    if (totalQ < minQ || doubleRows < minDouble || pruned.length > 7) {
       return null;
     }
   } else {
@@ -1105,10 +1129,10 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
       }
     } else if (calibrated && specialtyId === 'blackout') {
       const qCount = countTotalRedactions(candidate.clues);
-      const desiredQ = targetStars <= 2 ? 3 : targetStars === 3 ? 4 : targetStars === 4 ? 5 : 6;
+      const desiredQ = targetStars <= 2 ? 5 : targetStars === 3 ? 7 : targetStars === 4 ? 8 : 9;
       gap =
         Math.abs(desiredQ - qCount) * 4 +
-        (candidate.clues.length > 5 ? 2 : 0) +
+        (candidate.clues.length > 7 ? 4 : 0) +
         (hasSecretRedaction(candidate) ? 0 : 4);
     } else if (!allowRepeats && specialtyId === 'classic') {
       const tier = candidate.grade?.tier ?? 1;

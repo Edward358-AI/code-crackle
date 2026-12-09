@@ -437,7 +437,7 @@ test('calibrated high-star Daily Vaults (from 2026-12-10) avoid pairwise collaps
   }
 });
 
-test('calibrated Blackout Vaults deliver 3-6 ? redactions with bounded double-? rows and unique solutions', () => {
+test('calibrated Blackout Vaults deliver 5-9 ? redactions with 1-3 double-? rows and unique solutions', () => {
   let blackoutCount = 0;
   for (let d = 0; d < 365; d++) {
     const dateKey = addDays(DAILY_STAR_CALIBRATION_START, d);
@@ -446,18 +446,22 @@ test('calibrated Blackout Vaults deliver 3-6 ? redactions with bounded double-? 
     const daily = generateDailyPuzzle(dateKey);
     const { puzzle, stars } = daily;
     assert.deepEqual(findDailySolutions(puzzle), [puzzle.secret]);
-    assert.ok(puzzle.clues.length >= 4 && puzzle.clues.length <= 6, `blackout clues=${puzzle.clues.length} on ${dateKey}`);
+    assert.ok(puzzle.clues.length >= 4 && puzzle.clues.length <= 7, `blackout clues=${puzzle.clues.length} on ${dateKey}`);
 
     const perRow = puzzle.clues.map((c) => getRedactedIndices(c).length);
     const totalQ = perRow.reduce((a, b) => a + b, 0);
     const doubleRows = perRow.filter((n) => n >= 2).length;
-    assert.ok(totalQ >= 3 && totalQ <= 6, `expected 3..6 '?' on ${dateKey}, got ${totalQ}`);
+    assert.ok(totalQ >= 5 && totalQ <= 9, `expected 5..9 '?' on ${dateKey}, got ${totalQ}`);
+    assert.ok(doubleRows >= 1, `expected >= 1 double-'?' row on Blackout ${dateKey}`);
     if (stars >= 3) {
-      assert.ok(totalQ >= 4, `expected >= 4 '?' on ${stars}* Blackout ${dateKey}, got ${totalQ}`);
-      assert.ok(doubleRows >= 1, `expected >= 1 double-'?' row on ${stars}* Blackout ${dateKey}`);
+      assert.ok(totalQ >= 6, `expected >= 6 '?' on ${stars}* Blackout ${dateKey}, got ${totalQ}`);
+      assert.ok(doubleRows >= 2, `expected >= 2 double-'?' rows on ${stars}* Blackout ${dateKey}`);
+    }
+    if (stars >= 4) {
+      assert.ok(totalQ >= 7, `expected >= 7 '?' on ${stars}* Blackout ${dateKey}, got ${totalQ}`);
     }
     if (stars === 4) {
-      assert.ok(doubleRows <= 1, `expected <= 1 double-'?' row on 4* Blackout ${dateKey}, got ${doubleRows}`);
+      assert.ok(doubleRows <= 2, `expected <= 2 double-'?' rows on 4* Blackout ${dateKey}, got ${doubleRows}`);
     }
   }
   assert.ok(blackoutCount >= 10, `expected >= 10 Blackout Vaults in 365d, got ${blackoutCount}`);
