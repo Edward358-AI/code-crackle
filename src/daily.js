@@ -1,4 +1,5 @@
 import {
+  analyzeClassicHardBoard,
   evaluateGuess,
   findSolutions,
   generatePuzzle,
@@ -10,6 +11,7 @@ import {
 
 export const DAILY_SEED_VERSION = 2;
 export const DAILY_EPOCH = '2026-12-06';
+export const DAILY_STAR_CALIBRATION_START = '2026-12-10';
 export const DAILY_TIME_ZONE = 'America/Los_Angeles';
 export const MAX_DAILY_ATTEMPTS = 5;
 export const BONUS_CLUE_COSTS = [100, 150, 200, 250];
@@ -435,7 +437,16 @@ function pickChecksumRule(rng) {
   };
 }
 
-function applySingleSlotRedactions(clues, length, allowRepeats, pool, targetCount, rng) {
+function applySingleSlotRedactions(
+  clues,
+  length,
+  allowRepeats,
+  pool,
+  targetCount,
+  rng,
+  secretForBias = null
+) {
+  const secretSet = secretForBias ? new Set(secretForBias) : null;
   const order = shuffleWithRng(
     clues.map((_, i) => i),
     rng
@@ -445,7 +456,13 @@ function applySingleSlotRedactions(clues, length, allowRepeats, pool, targetCoun
     if (count >= targetCount) break;
     const clue = clues[idx];
     if (clue.isLiar || getRedactedIndices(clue).length > 0) continue;
-    const positions = shuffleWithRng([0, 1, 2, 3], rng);
+    let positions = shuffleWithRng([0, 1, 2, 3], rng);
+    if (secretSet) {
+      positions = [
+        ...positions.filter((p) => secretSet.has(clue.digits[p])),
+        ...positions.filter((p) => !secretSet.has(clue.digits[p])),
+      ];
+    }
     for (const pos of positions) {
       clue.redactedIndex = pos;
       clue.redactedIndices = null;
@@ -459,9 +476,25 @@ function applySingleSlotRedactions(clues, length, allowRepeats, pool, targetCoun
   return count;
 }
 
-function applyBlackoutRedactions(clues, length, allowRepeats, pool, targetStars, rng) {
+function applyBlackoutRedactions(
+  clues,
+  length,
+  allowRepeats,
+  pool,
+  targetStars,
+  rng,
+  secretForBias = null
+) {
   const wantTotal = targetStars <= 2 ? 2 : targetStars === 3 ? 3 : targetStars === 4 ? 4 : 5;
-  let total = applySingleSlotRedactions(clues, length, allowRepeats, pool, wantTotal, rng);
+  let total = applySingleSlotRedactions(
+    clues,
+    length,
+    allowRepeats,
+    pool,
+    wantTotal,
+    rng,
+    secretForBias
+  );
 
   // On 4-star and 5-star Blackout vaults, attempt upgrading 1-2 clues to double-'?' rows
   if (targetStars >= 4) {
@@ -513,6 +546,7 @@ function selectCluesForPool({
   specialtyId,
   rng,
   relaxedMode = false,
+  calibrated = false,
 }) {
   const isZeroLock = specialtyId === 'zerolock';
   const isBlindfold = specialtyId === 'blindfold';
@@ -529,6 +563,17 @@ function selectCluesForPool({
     if (!relaxed && targetStars >= 3 && fb.placed >= 2) return false;
     if (isZeroLock && !relaxed && targetStars >= 3 && fb.placed === 0 && fb.wrongPos === 0) {
       return false;
+    }
+    if (calibrated && !relaxed && !isBlindfold) {
+      const total = fb.placed + fb.wrongPos;
+      if (targetStars >= 4 && total >= 3) return false;
+      if (
+        targetStars === 3 &&
+        total >= 3 &&
+        currentClues.some((c) => c.placed + c.wrongPos >= 3)
+      ) {
+        return false;
+      }
     }
     // Avoid trivial duplicate clues
     return !currentClues.some((c) => c.digits.every((d, i) => d === fb.digits[i]));
@@ -641,12 +686,13 @@ function selectCluesForPool({
   }
   const pruned = clues.filter((_, i) => !removed.has(i));
 
+  const redSecretBias = calibrated && targetStars >= 3 ? secret : null;
   if (specialtyId === 'redacted') {
     const targetQ = targetStars <= 2 ? 1 : targetStars <= 4 ? 2 : 3;
-    const got = applySingleSlotRedactions(pruned, 4, allowRepeats, pool, targetQ, rng);
+    const got = applySingleSlotRedactions(pruned, 4, allowRepeats, pool, targetQ, rng, redSecretBias);
     if (got < 1) return null;
   } else if (specialtyId === 'blackout') {
-    const got = applyBlackoutRedactions(pruned, 4, allowRepeats, pool, targetStars, rng);
+    const got = applyBlackoutRedactions(pruned, 4, allowRepeats, pool, targetStars, rng, redSecretBias);
     if (got < 2) return null;
   }
 
@@ -654,11 +700,13 @@ function selectCluesForPool({
     return null;
   }
 
-  // Grade for classic non-liar distinct pools without redactions/ambiguity
+  // Grade for classic non-liar distinct pools (ignoring redaction when calibrated so stars reflect true deduction depth)
   const hasAnyRedacted = countTotalRedactions(pruned) > 0;
   const hasAnyAmb = pruned.some((c) => c.ambiguous);
+  const canClassicGrade =
+    !allowRepeats && !rule?.kind?.match(/twin|ascending|sum|parity|bookends|noconsec/) && !hasAnyAmb;
   const grade =
-    !allowRepeats && !rule?.kind?.match(/twin|ascending|sum|parity|bookends|noconsec/) && !hasAnyRedacted && !hasAnyAmb
+    canClassicGrade && (calibrated || !hasAnyRedacted)
       ? gradePuzzle(pruned, 4)
       : { tier: targetStars >= 4 ? 3 : targetStars >= 2 ? 2 : 1, directRounds: 0, hypotheses: 0 };
 
@@ -676,7 +724,15 @@ function selectCluesForPool({
   };
 }
 
-function measureDailyComplexity({ puzzle, poolSize, targetStars, specialtyId, allowBackToBack5 = true }) {
+function measureDailyComplexity({
+  puzzle,
+  poolSize,
+  targetStars,
+  specialtyId,
+  allowBackToBack5 = true,
+  calibrated = false,
+  hardAnalysis = null,
+}) {
   const clues = puzzle.clues;
   const starvationCount = clues.filter((c) => c.placed === 0 || c.ambiguous).length;
   const starvationRatio = clues.length > 0 ? starvationCount / clues.length : 0;
@@ -687,6 +743,14 @@ function measureDailyComplexity({ puzzle, poolSize, targetStars, specialtyId, al
   if (puzzle.grade?.tier === 3 || puzzle.grade?.hypotheses >= 6) deductionPts = 42;
   else if (puzzle.grade?.tier === 2) deductionPts = 24 + Math.min(14, (puzzle.grade.hypotheses || 1) * 2);
   else if (puzzle.grade?.tier === 1) deductionPts = 12;
+
+  if (calibrated && hardAnalysis) {
+    if (hardAnalysis.pairDigitsSolved) {
+      deductionPts = Math.min(deductionPts, 20);
+    } else if (hardAnalysis.tier === 'strict' && targetStars >= 4) {
+      deductionPts = Math.max(deductionPts, 38);
+    }
+  }
 
   const minimalismPts = Math.max(0, (6 - clues.length) * 4);
   const starvationPts = Math.round(starvationRatio * 16);
@@ -706,6 +770,9 @@ function measureDailyComplexity({ puzzle, poolSize, targetStars, specialtyId, al
   } else if (rawScore <= 30 && targetStars > 1) {
     stars = Math.max(1, targetStars - 1);
   }
+  if (calibrated && hardAnalysis?.pairDigitsSolved && stars >= 4) {
+    stars = 3;
+  }
   if (!allowBackToBack5 && stars === 5) stars = 4;
   if (specialtyId === 'liar') stars = Math.max(2, stars);
   if (specialtyId === 'ultimate') stars = Math.max(3, stars);
@@ -713,7 +780,12 @@ function measureDailyComplexity({ puzzle, poolSize, targetStars, specialtyId, al
   return { complexityScore: rawScore, stars };
 }
 
-function buildCustomDailyPuzzle({ schedule, targetStars, rng }) {
+function hasSecretRedaction(puzzle) {
+  const secretSet = new Set(puzzle.secret);
+  return puzzle.clues.some((c) => getRedactedIndices(c).some((pos) => secretSet.has(c.digits[pos])));
+}
+
+function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false }) {
   const specialtyId = schedule.id;
   const allowRepeats = schedule.allowRepeats;
   const distinctCodes = getAllCodes(4, false);
@@ -733,7 +805,7 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng }) {
         chosen = p;
       }
     }
-    return { puzzle: chosen, rule, poolSize: repeatCodes.length };
+    return { puzzle: chosen, rule, poolSize: repeatCodes.length, hardAnalysis: null };
   }
 
   let rule;
@@ -755,10 +827,17 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng }) {
   // Guess space: distinct codes keep clues crisp; repeats/twin allow occasional repeat guesses
   const guessSpace =
     specialtyId === 'repeats' || specialtyId === 'twin' ? repeatCodes : distinctCodes;
+  const checkHardProfile =
+    calibrated &&
+    (specialtyId === 'classic' ||
+      specialtyId === 'zerolock' ||
+      specialtyId === 'redacted' ||
+      specialtyId === 'blackout');
 
   let bestPuzzle = null;
+  let bestAnalysis = null;
   let bestGap = Infinity;
-  const maxAttempts = 6;
+  const maxAttempts = calibrated && targetStars >= 4 ? 12 : 6;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let secret = pool[Math.floor(rng() * pool.length)];
@@ -776,12 +855,30 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng }) {
       rule,
       specialtyId,
       rng,
+      calibrated,
     });
     if (!candidate) continue;
 
+    const analysis = checkHardProfile ? analyzeClassicHardBoard(candidate.clues, 4) : null;
+
     // Score closeness to targetStars deduction depth
     let gap = 0;
-    if (!allowRepeats && specialtyId === 'classic') {
+    if (checkHardProfile) {
+      const tier = candidate.grade?.tier ?? 1;
+      const hyp = candidate.grade?.hypotheses ?? 0;
+      const desiredTier = targetStars === 1 ? 1 : targetStars <= 3 ? 2 : 3;
+      gap = Math.abs(tier - desiredTier) * 10;
+      if (targetStars >= 4) {
+        if (analysis.pairDigitsSolved) gap += 25;
+        if (!analysis.multipleDigitSets) gap += 12;
+        if (analysis.hasDisjointSum) gap += 8;
+        if (tier < 2) gap += 10;
+        gap += Math.max(0, 8 - hyp);
+      }
+      if ((specialtyId === 'redacted' || specialtyId === 'blackout') && targetStars >= 3 && !hasSecretRedaction(candidate)) {
+        gap += 6;
+      }
+    } else if (!allowRepeats && specialtyId === 'classic') {
       const tier = candidate.grade?.tier ?? 1;
       const hyp = candidate.grade?.hypotheses ?? 0;
       const desiredTier = targetStars === 1 ? 1 : targetStars <= 3 ? 2 : 3;
@@ -794,12 +891,13 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng }) {
     if (gap < bestGap) {
       bestGap = gap;
       bestPuzzle = candidate;
-      if (gap <= 4) break;
+      bestAnalysis = analysis;
+      if (gap <= (calibrated && targetStars >= 4 ? 2 : 4)) break;
     }
   }
 
   if (bestPuzzle) {
-    return { puzzle: bestPuzzle, rule, poolSize: pool.length };
+    return { puzzle: bestPuzzle, rule, poolSize: pool.length, hardAnalysis: bestAnalysis };
   }
 
   // Relaxed retry pass still strictly enforcing specialty pool, rules, and uniqueness
@@ -815,9 +913,11 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng }) {
       specialtyId,
       rng,
       relaxedMode: true,
+      calibrated,
     });
     if (candidate) {
-      return { puzzle: candidate, rule, poolSize: pool.length };
+      const analysis = checkHardProfile ? analyzeClassicHardBoard(candidate.clues, 4) : null;
+      return { puzzle: candidate, rule, poolSize: pool.length, hardAnalysis: analysis };
     }
   }
 
@@ -925,10 +1025,12 @@ export function generateDailyPuzzle(dateKey, options = {}) {
     : `crack-the-code-daily-v2:${dateKey}`;
   const rng = mulberry32(hashSeed(seedStr));
 
-  const { puzzle, rule, poolSize } = buildCustomDailyPuzzle({
+  const calibrated = dateKey >= DAILY_STAR_CALIBRATION_START;
+  const { puzzle, rule, poolSize, hardAnalysis } = buildCustomDailyPuzzle({
     schedule,
     targetStars,
     rng,
+    calibrated,
   });
 
   const { complexityScore, stars } = measureDailyComplexity({
@@ -937,6 +1039,8 @@ export function generateDailyPuzzle(dateKey, options = {}) {
     targetStars,
     specialtyId: schedule.id,
     allowBackToBack5: !backToBack5Blocked,
+    calibrated,
+    hardAnalysis,
   });
 
   const bonusClues = buildBonusClues(puzzle, rng);

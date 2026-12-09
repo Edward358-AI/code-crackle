@@ -5,6 +5,7 @@ import {
   computeDailyScore,
   DAILY_EPOCH,
   DAILY_SEED_VERSION,
+  DAILY_STAR_CALIBRATION_START,
   DAILY_TIME_ZONE,
   findDailySolutions,
   formatElapsed,
@@ -25,7 +26,7 @@ import {
   parseDateKeyUtcMs,
   WILDCARD_IDS,
 } from '../src/daily.js';
-import { evaluateGuess, getRedactedIndices } from '../src/puzzle.js';
+import { analyzeClassicHardBoard, evaluateGuess, getRedactedIndices } from '../src/puzzle.js';
 import { evaluateDailyUnlockStep, recordDailyCompletion } from '../src/state.js';
 import { createDailiesHandler } from '../api/dailies.js';
 
@@ -401,5 +402,36 @@ test('createDailiesHandler seeds Neon, generates Pacific today with s-maxage TTL
     assert.equal(bodyErr.latestDateKey, '2026-12-10');
   } finally {
     console.error = origErr;
+  }
+});
+
+test('calibrated high-star Daily Vaults (from 2026-12-10) avoid pairwise collapse and 3-hit spam while keeping pre-cutoff deterministic', () => {
+  assert.equal(DAILY_STAR_CALIBRATION_START, '2026-12-10');
+
+  const manifestUrl = new URL('../public/data/dailies.json', import.meta.url);
+  const manifest = JSON.parse(fs.readFileSync(manifestUrl, 'utf8'));
+  assert.deepEqual(generateDailyPuzzle('2026-12-06').puzzle, manifest.vaults['2026-12-06'].puzzle);
+  assert.deepEqual(generateDailyPuzzle('2026-12-07').puzzle, manifest.vaults['2026-12-07'].puzzle);
+
+  const distinctGraded = new Set(['classic', 'zerolock', 'redacted', 'blackout']);
+  for (let d = 0; d < 60; d++) {
+    const dateKey = addDays(DAILY_STAR_CALIBRATION_START, d);
+    const daily = generateDailyPuzzle(dateKey);
+    const { puzzle, schedule, stars } = daily;
+    assert.deepEqual(findDailySolutions(puzzle), [puzzle.secret]);
+
+    if (stars >= 4 && !puzzle.hasLiar && schedule.id !== 'blindfold') {
+      const threeHits = puzzle.clues.filter((c) => c.placed + c.wrongPos === 3).length;
+      assert.ok(threeHits <= 1, `expected <= 1 three-hit clue on ${dateKey} (${schedule.id} ${stars}*), got ${threeHits}`);
+
+      if (distinctGraded.has(schedule.id)) {
+        const analysis = analyzeClassicHardBoard(puzzle.clues, 4);
+        assert.equal(
+          analysis.pairDigitsSolved,
+          false,
+          `expected ${dateKey} (${schedule.id} ${stars}*) not to collapse under pairwise digit logic`
+        );
+      }
+    }
   }
 });
