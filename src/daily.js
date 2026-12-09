@@ -483,8 +483,62 @@ function applyBlackoutRedactions(
   pool,
   targetStars,
   rng,
-  secretForBias = null
+  secretForBias = null,
+  calibrated = false
 ) {
+  if (calibrated) {
+    const wantTotal = targetStars <= 2 ? 3 : targetStars === 3 ? 4 : targetStars === 4 ? 5 : 6;
+    const maxDoubleRows = targetStars <= 2 ? 0 : targetStars <= 4 ? 1 : 2;
+    let total = countTotalRedactions(clues);
+    let doubled = 0;
+
+    if (maxDoubleRows > 0) {
+      const secretSet = secretForBias ? new Set(secretForBias) : null;
+      const order = shuffleWithRng(
+        clues.map((_, i) => i),
+        rng
+      );
+      for (const idx of order) {
+        if (doubled >= maxDoubleRows || total + 2 > wantTotal) break;
+        const clue = clues[idx];
+        if (getRedactedIndices(clue).length > 0) continue;
+        let positions = shuffleWithRng([0, 1, 2, 3], rng);
+        if (secretSet) {
+          positions = [
+            ...positions.filter((p) => secretSet.has(clue.digits[p])),
+            ...positions.filter((p) => !secretSet.has(clue.digits[p])),
+          ];
+        }
+        let upgraded = false;
+        for (let i = 0; i < positions.length && !upgraded; i++) {
+          for (let j = i + 1; j < positions.length; j++) {
+            clue.redactedIndex = null;
+            clue.redactedIndices = [positions[i], positions[j]].sort((a, b) => a - b);
+            if (hasUniqueSolution(clues, length, allowRepeats, pool)) {
+              total += 2;
+              doubled++;
+              upgraded = true;
+              break;
+            }
+          }
+        }
+        if (!upgraded) {
+          clue.redactedIndices = null;
+        }
+      }
+    }
+
+    return applySingleSlotRedactions(
+      clues,
+      length,
+      allowRepeats,
+      pool,
+      wantTotal,
+      rng,
+      secretForBias
+    );
+  }
+
   const wantTotal = targetStars <= 2 ? 2 : targetStars === 3 ? 3 : targetStars === 4 ? 4 : 5;
   let total = applySingleSlotRedactions(
     clues,
@@ -671,29 +725,57 @@ function selectCluesForPool({
     return null;
   }
 
-  // Prune redundant clues while staying >= minClues and uniquely solvable in pool
-  const pruneOrder = shuffleWithRng(
-    clues.map((_, i) => i),
-    rng
-  );
-  const removed = new Set();
-  for (const idx of pruneOrder) {
-    if (clues.length - removed.size <= minClues) break;
-    const candidate = clues.filter((_, i) => i !== idx && !removed.has(i));
-    if (hasUniqueSolution(candidate, 4, allowRepeats, pool)) {
-      removed.add(idx);
+  const pruneUniqueClues = (list) => {
+    const pruneOrder = shuffleWithRng(
+      list.map((_, i) => i),
+      rng
+    );
+    const removed = new Set();
+    for (const idx of pruneOrder) {
+      if (list.length - removed.size <= minClues) break;
+      const candidate = list.filter((_, i) => i !== idx && !removed.has(i));
+      if (hasUniqueSolution(candidate, 4, allowRepeats, pool)) {
+        removed.add(idx);
+      }
     }
-  }
-  const pruned = clues.filter((_, i) => !removed.has(i));
+    return list.filter((_, i) => !removed.has(i));
+  };
 
-  const redSecretBias = calibrated && targetStars >= 3 ? secret : null;
-  if (specialtyId === 'redacted') {
-    const targetQ = targetStars <= 2 ? 1 : targetStars <= 4 ? 2 : 3;
-    const got = applySingleSlotRedactions(pruned, 4, allowRepeats, pool, targetQ, rng, redSecretBias);
-    if (got < 1) return null;
-  } else if (specialtyId === 'blackout') {
-    const got = applyBlackoutRedactions(pruned, 4, allowRepeats, pool, targetStars, rng, redSecretBias);
-    if (got < 2) return null;
+  const redSecretBias = calibrated && (targetStars >= 3 || specialtyId === 'blackout') ? secret : null;
+  let pruned;
+
+  if (calibrated && specialtyId === 'blackout' && !relaxedMode) {
+    // Top up supporting clues before redacting so 3–6 '?' blackout redactions stay uniquely solvable
+    const baseClueTarget = targetStars <= 2 ? 5 : 6;
+    for (let s = 0; s < 48 && clues.length < baseClueTarget; s++) {
+      const guess = guessSpace[Math.floor(rng() * guessSpace.length)];
+      const fb = evaluateGuess(secret, guess);
+      fb.digits = guess;
+      if (!isAllowedFb(fb, clues, false)) continue;
+      if (targetStars >= 3 && fb.placed >= 1 && rng() < 0.7) continue;
+      clues.push(buildClueObj(guess, fb.placed, fb.wrongPos));
+    }
+
+    applyBlackoutRedactions(clues, 4, allowRepeats, pool, targetStars, rng, redSecretBias, true);
+    pruned = pruneUniqueClues(clues);
+
+    const totalQ = countTotalRedactions(pruned);
+    const hasDouble = pruned.some((c) => getRedactedIndices(c).length >= 2);
+    const minQ = targetStars <= 2 ? 3 : targetStars <= 4 ? 4 : 5;
+    if (totalQ < minQ || (targetStars >= 3 && !hasDouble) || pruned.length > 6) {
+      return null;
+    }
+  } else {
+    pruned = pruneUniqueClues(clues);
+
+    if (specialtyId === 'redacted') {
+      const targetQ = targetStars <= 2 ? 1 : targetStars <= 4 ? 2 : 3;
+      const got = applySingleSlotRedactions(pruned, 4, allowRepeats, pool, targetQ, rng, redSecretBias);
+      if (got < 1) return null;
+    } else if (specialtyId === 'blackout') {
+      const got = applyBlackoutRedactions(pruned, 4, allowRepeats, pool, targetStars, rng, redSecretBias, false);
+      if (got < 2) return null;
+    }
   }
 
   if (!hasUniqueSolution(pruned, 4, allowRepeats, pool)) {
@@ -831,13 +913,17 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
     calibrated &&
     (specialtyId === 'classic' ||
       specialtyId === 'zerolock' ||
-      specialtyId === 'redacted' ||
-      specialtyId === 'blackout');
+      specialtyId === 'redacted');
 
   let bestPuzzle = null;
   let bestAnalysis = null;
   let bestGap = Infinity;
-  const maxAttempts = calibrated && targetStars >= 4 ? 12 : 6;
+  const maxAttempts =
+    calibrated && specialtyId === 'blackout'
+      ? 16
+      : calibrated && targetStars >= 4
+        ? 12
+        : 6;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let secret = pool[Math.floor(rng() * pool.length)];
@@ -875,9 +961,16 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
         if (tier < 2) gap += 10;
         gap += Math.max(0, 8 - hyp);
       }
-      if ((specialtyId === 'redacted' || specialtyId === 'blackout') && targetStars >= 3 && !hasSecretRedaction(candidate)) {
+      if (specialtyId === 'redacted' && targetStars >= 3 && !hasSecretRedaction(candidate)) {
         gap += 6;
       }
+    } else if (calibrated && specialtyId === 'blackout') {
+      const qCount = countTotalRedactions(candidate.clues);
+      const desiredQ = targetStars <= 2 ? 3 : targetStars === 3 ? 4 : targetStars === 4 ? 5 : 6;
+      gap =
+        Math.abs(desiredQ - qCount) * 4 +
+        (candidate.clues.length > 5 ? 2 : 0) +
+        (hasSecretRedaction(candidate) ? 0 : 4);
     } else if (!allowRepeats && specialtyId === 'classic') {
       const tier = candidate.grade?.tier ?? 1;
       const hyp = candidate.grade?.hypotheses ?? 0;
