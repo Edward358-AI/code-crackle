@@ -604,7 +604,15 @@ function selectCluesForPool({
 }) {
   const isZeroLock = specialtyId === 'zerolock';
   const isBlindfold = specialtyId === 'blindfold';
-  const minClues = relaxedMode ? 2 : isBlindfold ? 3 : 4;
+  const minClues = relaxedMode
+    ? 2
+    : isBlindfold
+      ? calibrated
+        ? targetStars >= 4
+          ? 5
+          : 4
+        : 3
+      : 4;
   const maxBeforePrune = relaxedMode ? 10 : 8;
 
   const isAllowedFb = (fb, currentClues, relaxed) => {
@@ -618,11 +626,14 @@ function selectCluesForPool({
     if (isZeroLock && !relaxed && targetStars >= 3 && fb.placed === 0 && fb.wrongPos === 0) {
       return false;
     }
-    if (calibrated && !relaxed && !isBlindfold) {
+    if (calibrated && !relaxed) {
       const total = fb.placed + fb.wrongPos;
-      if (targetStars >= 4 && total >= 3) return false;
+      if (isBlindfold && total === 4) return false;
+      const blockThreeHits = isBlindfold ? targetStars >= 3 : targetStars >= 4;
+      const capOneThreeHit = isBlindfold ? targetStars <= 2 : targetStars === 3;
+      if (blockThreeHits && total >= 3) return false;
       if (
-        targetStars === 3 &&
+        capOneThreeHit &&
         total >= 3 &&
         currentClues.some((c) => c.placed + c.wrongPos >= 3)
       ) {
@@ -663,10 +674,12 @@ function selectCluesForPool({
 
     // Prevent 2-clue insta-solves by keeping early clues moderately broad
     const minRemAfterStep =
-      clues.length === 0 ? Math.min(24, Math.floor(remaining.length * 0.12))
-      : clues.length === 1 ? Math.min(6, Math.floor(remaining.length * 0.08))
-      : clues.length === 2 ? Math.min(2, Math.floor(remaining.length * 0.05))
-      : 1;
+      calibrated && isBlindfold && targetStars >= 4 && clues.length < 3
+        ? Math.max(4, Math.floor(remaining.length * 0.35))
+        : clues.length === 0 ? Math.min(24, Math.floor(remaining.length * 0.12))
+        : clues.length === 1 ? Math.min(6, Math.floor(remaining.length * 0.08))
+        : clues.length === 2 ? Math.min(2, Math.floor(remaining.length * 0.05))
+        : 1;
 
     for (let s = 0; s < sampleSize; s++) {
       const guess = guessSpace[Math.floor(rng() * guessSpace.length)];
@@ -867,6 +880,108 @@ function hasSecretRedaction(puzzle) {
   return puzzle.clues.some((c) => getRedactedIndices(c).some((pos) => secretSet.has(c.digits[pos])));
 }
 
+function blindfoldPairSolved(clues) {
+  const possible = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const definite = new Set();
+
+  const summary = (c) => {
+    const undecided = c.digits.filter((d) => possible.has(d) && !definite.has(d));
+    const remHits = (c.total ?? c.placed + c.wrongPos) - c.digits.filter((d) => definite.has(d)).length;
+    return { undecided, remHits, set: new Set(undecided) };
+  };
+  const commitPairDiff = (inDigits, outDigits) => {
+    let mutated = false;
+    for (const d of inDigits) {
+      if (!definite.has(d)) {
+        definite.add(d);
+        mutated = true;
+      }
+    }
+    for (const d of outDigits) {
+      if (possible.delete(d)) mutated = true;
+    }
+    return mutated;
+  };
+
+  let changed = true;
+  let rounds = 0;
+  while (changed && rounds < 25) {
+    changed = false;
+    rounds++;
+
+    for (const c of clues) {
+      const total = c.total ?? c.placed + c.wrongPos;
+      const live = c.digits.filter((d) => possible.has(d));
+      const def = c.digits.filter((d) => definite.has(d));
+      if (live.length < total || def.length > total) return false;
+      if (live.length === total) {
+        for (const d of live) {
+          if (!definite.has(d)) {
+            definite.add(d);
+            changed = true;
+          }
+        }
+      }
+      if (def.length === total) {
+        for (const d of c.digits) {
+          if (!definite.has(d) && possible.delete(d)) changed = true;
+        }
+      }
+    }
+
+    for (let a = 0; a < clues.length; a++) {
+      let infoA = summary(clues[a]);
+      if (infoA.remHits < 0 || infoA.remHits > infoA.undecided.length) return false;
+      for (let b = a + 1; b < clues.length; b++) {
+        const infoB = summary(clues[b]);
+        if (infoB.remHits < 0 || infoB.remHits > infoB.undecided.length) return false;
+
+        const onlyA = infoA.undecided.filter((d) => !infoB.set.has(d));
+        const onlyB = infoB.undecided.filter((d) => !infoA.set.has(d));
+        const interCount = infoA.undecided.length - onlyA.length;
+        const remNeeded = 4 - definite.size;
+        let pairMutated = false;
+
+        if (interCount === 0 && infoA.remHits + infoB.remHits === remNeeded) {
+          for (const d of [...possible]) {
+            if (!definite.has(d) && !infoA.set.has(d) && !infoB.set.has(d) && possible.delete(d)) {
+              pairMutated = true;
+            }
+          }
+        }
+        if (infoA.remHits - infoB.remHits === onlyA.length && commitPairDiff(onlyA, onlyB)) {
+          pairMutated = true;
+        }
+        if (infoB.remHits - infoA.remHits === onlyB.length && commitPairDiff(onlyB, onlyA)) {
+          pairMutated = true;
+        }
+        if (pairMutated) {
+          changed = true;
+          infoA = summary(clues[a]);
+          if (infoA.remHits < 0 || infoA.remHits > infoA.undecided.length) return false;
+        }
+      }
+    }
+
+    if (definite.size > 4 || possible.size < 4) return false;
+    if (definite.size === 4) {
+      for (const d of [...possible]) {
+        if (!definite.has(d) && possible.delete(d)) changed = true;
+      }
+    }
+    if (possible.size === 4) {
+      for (const d of possible) {
+        if (!definite.has(d)) {
+          definite.add(d);
+          changed = true;
+        }
+      }
+    }
+  }
+
+  return definite.size === 4;
+}
+
 function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false }) {
   const specialtyId = schedule.id;
   const allowRepeats = schedule.allowRepeats;
@@ -914,6 +1029,15 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
     (specialtyId === 'classic' ||
       specialtyId === 'zerolock' ||
       specialtyId === 'redacted');
+  const checkBlindfoldProfile = calibrated && specialtyId === 'blindfold';
+  const getHardAnalysis = (candidate) => {
+    if (checkHardProfile) return analyzeClassicHardBoard(candidate.clues, 4);
+    if (checkBlindfoldProfile) {
+      const collapsed = blindfoldPairSolved(candidate.clues);
+      return { pairDigitsSolved: collapsed, tier: collapsed ? 'classic' : 'strict' };
+    }
+    return null;
+  };
 
   let bestPuzzle = null;
   let bestAnalysis = null;
@@ -921,9 +1045,13 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
   const maxAttempts =
     calibrated && specialtyId === 'blackout'
       ? 16
-      : calibrated && targetStars >= 4
-        ? 12
-        : 6;
+      : checkBlindfoldProfile
+        ? targetStars >= 4
+          ? 16
+          : 10
+        : calibrated && targetStars >= 4
+          ? 12
+          : 6;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let secret = pool[Math.floor(rng() * pool.length)];
@@ -945,7 +1073,7 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
     });
     if (!candidate) continue;
 
-    const analysis = checkHardProfile ? analyzeClassicHardBoard(candidate.clues, 4) : null;
+    const analysis = getHardAnalysis(candidate);
 
     // Score closeness to targetStars deduction depth
     let gap = 0;
@@ -963,6 +1091,17 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
       }
       if (specialtyId === 'redacted' && targetStars >= 3 && !hasSecretRedaction(candidate)) {
         gap += 6;
+      }
+    } else if (checkBlindfoldProfile) {
+      const threeHits = candidate.clues.filter((c) => c.placed + c.wrongPos >= 3).length;
+      if (targetStars >= 4) {
+        gap =
+          (analysis.pairDigitsSolved ? 25 : 0) +
+          threeHits * 20 +
+          (candidate.clues.length < 5 ? 8 : 0) +
+          (candidate.clues.length > 6 ? 4 : 0);
+      } else if (targetStars === 3) {
+        gap = threeHits * 15 + (candidate.clues.length < 4 ? 6 : 0);
       }
     } else if (calibrated && specialtyId === 'blackout') {
       const qCount = countTotalRedactions(candidate.clues);
@@ -1009,8 +1148,7 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
       calibrated,
     });
     if (candidate) {
-      const analysis = checkHardProfile ? analyzeClassicHardBoard(candidate.clues, 4) : null;
-      return { puzzle: candidate, rule, poolSize: pool.length, hardAnalysis: analysis };
+      return { puzzle: candidate, rule, poolSize: pool.length, hardAnalysis: getHardAnalysis(candidate) };
     }
   }
 

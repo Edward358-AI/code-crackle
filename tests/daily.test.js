@@ -462,3 +462,33 @@ test('calibrated Blackout Vaults deliver 3-6 ? redactions with bounded double-? 
   }
   assert.ok(blackoutCount >= 10, `expected >= 10 Blackout Vaults in 365d, got ${blackoutCount}`);
 });
+
+test('calibrated Blindfold Vaults eliminate 3-right spam on 3*+ and keep D1 < D2 < D3 < D4 uniqueness', () => {
+  let blindfoldCount = 0;
+  for (let d = 0; d < 365; d++) {
+    const dateKey = addDays(DAILY_STAR_CALIBRATION_START, d);
+    if (getScheduleForDate(dateKey).id !== 'blindfold') continue;
+    blindfoldCount++;
+    const daily = generateDailyPuzzle(dateKey);
+    const { puzzle, stars } = daily;
+    assert.deepEqual(findDailySolutions(puzzle), [puzzle.secret]);
+    assert.ok(
+      puzzle.secret[0] < puzzle.secret[1] &&
+        puzzle.secret[1] < puzzle.secret[2] &&
+        puzzle.secret[2] < puzzle.secret[3]
+    );
+    assert.ok(puzzle.clues.every((c) => c.ambiguous && (c.total ?? c.placed + c.wrongPos) <= 3));
+
+    if (stars >= 3) {
+      assert.ok(puzzle.clues.length >= 4 && puzzle.clues.length <= 7, `blindfold clues=${puzzle.clues.length} on ${dateKey}`);
+      assert.ok(
+        puzzle.clues.every((c) => (c.total ?? c.placed + c.wrongPos) <= 2),
+        `expected zero 3-right clues on ${stars}* Blindfold ${dateKey}`
+      );
+    }
+    if (stars >= 4) {
+      assert.ok(puzzle.clues.length >= 5, `expected >= 5 clues on ${stars}* Blindfold ${dateKey}, got ${puzzle.clues.length}`);
+    }
+  }
+  assert.ok(blindfoldCount >= 10, `expected >= 10 Blindfold Vaults in 365d, got ${blindfoldCount}`);
+});
