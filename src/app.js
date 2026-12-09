@@ -72,29 +72,32 @@ function getCachedDailyPuzzle(dateKey) {
 }
 
 async function loadPublishedDailies() {
-  try {
-    const res = await fetch('./data/dailies.json', { cache: 'no-cache' });
-    if (!res.ok) return false;
-    const data = await res.json();
-    if (!data || !data.vaults || typeof data.vaults !== 'object' || !data.latestDateKey) {
-      return false;
-    }
-    for (const [dateKey, entry] of Object.entries(data.vaults)) {
-      if (entry && entry.puzzle) {
-        dailyPuzzleCache.set(dateKey, entry);
+  for (const url of ['/api/dailies', './data/dailies.json']) {
+    try {
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (!data || !data.vaults || typeof data.vaults !== 'object' || !data.latestDateKey) {
+        continue;
       }
+      for (const [dateKey, entry] of Object.entries(data.vaults)) {
+        if (entry && entry.puzzle) {
+          dailyPuzzleCache.set(dateKey, entry);
+        }
+      }
+      const keys = Object.keys(data.vaults)
+        .filter((k) => k <= data.latestDateKey)
+        .sort()
+        .reverse();
+      if (keys.length === 0) continue;
+      publishedDates = keys;
+      state.todayKey = data.latestDateKey;
+      return true;
+    } catch {
+      // Fall through to static manifest or offline fallback
     }
-    const keys = Object.keys(data.vaults)
-      .filter((k) => k <= data.latestDateKey)
-      .sort()
-      .reverse();
-    if (keys.length === 0) return false;
-    publishedDates = keys;
-    state.todayKey = data.latestDateKey;
-    return true;
-  } catch {
-    return false;
   }
+  return false;
 }
 
 function getAvailableArchiveKeys() {

@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/dailies.js": {
+      "includeFiles": "public/data/dailies.json"
+    }
+  },
   "headers": [
     {
       "source": "/data/dailies.json",

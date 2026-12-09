@@ -15,5 +15,7 @@ if (!url) {
 
 const schema = readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8');
 const sql = neon(url);
-await sql.query(schema);
-console.log('Initialized user_saves schema in Neon.');
+for (const stmt of schema.split(';').map((s) => s.trim()).filter(Boolean)) {
+  await sql.query(stmt);
+}
+console.log('Initialized user_saves and daily_vaults schemas in Neon.');

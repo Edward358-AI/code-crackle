@@ -27,6 +27,7 @@ import {
 } from '../src/daily.js';
 import { evaluateGuess, getRedactedIndices } from '../src/puzzle.js';
 import { evaluateDailyUnlockStep, recordDailyCompletion } from '../src/state.js';
+import { createDailiesHandler } from '../api/dailies.js';
 
 function addDays(dateKey, offset) {
   const ms = parseDateKeyUtcMs(dateKey) + offset * 86400000;
@@ -320,5 +321,85 @@ test('pre-published manifest public/data/dailies.json is valid and uniquely solv
     assert.equal(entry.dateKey, dateKey);
     assert.ok(matchesVaultRule(entry.puzzle.secret, entry.rule));
     assert.deepEqual(findDailySolutions(entry.puzzle), [entry.puzzle.secret]);
+  }
+});
+
+test('createDailiesHandler seeds Neon, generates Pacific today with s-maxage TTL, freezes DB rows, and falls back on error', async () => {
+  const manifestUrl = new URL('../public/data/dailies.json', import.meta.url);
+  const seedManifest = JSON.parse(fs.readFileSync(manifestUrl, 'utf8'));
+
+  const tableRows = new Map();
+  function mockSql(strings, ...values) {
+    const text = strings.join(' ').replace(/\s+/g, ' ').trim();
+    if (text.startsWith('CREATE TABLE IF NOT EXISTS daily_vaults')) {
+      return Promise.resolve([]);
+    }
+    if (text.startsWith('SELECT date_key, payload FROM daily_vaults')) {
+      const maxKey = values[0];
+      const out = [];
+      for (const [k, v] of [...tableRows.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+        if (k <= maxKey) out.push({ date_key: k, payload: v });
+      }
+      return Promise.resolve(out);
+    }
+    if (text.startsWith('INSERT INTO daily_vaults')) {
+      const [dateKey, rawJson] = values;
+      if (!tableRows.has(dateKey)) {
+        tableRows.set(dateKey, JSON.parse(rawJson));
+      }
+      return Promise.resolve([]);
+    }
+    throw new Error(`Unexpected SQL query: ${text}`);
+  }
+
+  let salt = 'secret-salt-v1';
+  // 2026-12-10T08:05:00Z = 00:05:00 PST on 2026-12-10 -> 86100s until Pacific midnight
+  const handler = createDailiesHandler({
+    getSql: () => mockSql,
+    hasDatabase: () => true,
+    getSeedSalt: () => salt,
+    now: () => new Date('2026-12-10T08:05:00Z'),
+  });
+
+  const res1 = await handler.GET();
+  assert.equal(res1.status, 200);
+  assert.equal(res1.headers.get('cache-control'), 'public, max-age=0, s-maxage=86100, must-revalidate');
+  const body1 = await res1.json();
+  assert.equal(body1.latestDateKey, '2026-12-10');
+  assert.deepEqual(Object.keys(body1.vaults), ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10']);
+
+  // Historical seed vaults must remain byte-for-byte identical
+  assert.deepEqual(body1.vaults['2026-12-06'], seedManifest.vaults['2026-12-06']);
+  assert.deepEqual(body1.vaults['2026-12-09'], seedManifest.vaults['2026-12-09']);
+
+  // Newly generated 2026-12-10 vault must be uniquely solvable and stored in DB
+  const dec10 = body1.vaults['2026-12-10'];
+  assert.ok(matchesVaultRule(dec10.puzzle.secret, dec10.rule));
+  assert.deepEqual(findDailySolutions(dec10.puzzle), [dec10.puzzle.secret]);
+  assert.ok(tableRows.has('2026-12-10'));
+
+  // Subsequent request must serve frozen DB row even if salt changes
+  salt = 'different-salt-v2';
+  const res2 = await handler.GET();
+  const body2 = await res2.json();
+  assert.deepEqual(body2.vaults['2026-12-10'], dec10);
+
+  // DB failure must gracefully fall back with Cache-Control: no-store
+  const fallbackHandler = createDailiesHandler({
+    getSql: () => () => Promise.reject(new Error('Neon connection error')),
+    hasDatabase: () => true,
+    getSeedSalt: () => salt,
+    now: () => new Date('2026-12-10T08:05:00Z'),
+  });
+  const origErr = console.error;
+  console.error = () => {};
+  try {
+    const resErr = await fallbackHandler.GET();
+    assert.equal(resErr.status, 200);
+    assert.equal(resErr.headers.get('cache-control'), 'no-store');
+    const bodyErr = await resErr.json();
+    assert.equal(bodyErr.latestDateKey, '2026-12-10');
+  } finally {
+    console.error = origErr;
   }
 });
