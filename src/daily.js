@@ -628,6 +628,7 @@ function selectCluesForPool({
 }) {
   const isZeroLock = specialtyId === 'zerolock';
   const isBlindfold = specialtyId === 'blindfold';
+  const isRuleSpecialty = specialtyId === 'checksum' || specialtyId === 'twin';
   const minClues = relaxedMode
     ? 2
     : isBlindfold
@@ -636,7 +637,9 @@ function selectCluesForPool({
           ? 5
           : 4
         : 3
-      : 4;
+      : calibrated && isRuleSpecialty
+        ? 3
+        : 4;
   const maxBeforePrune = relaxedMode ? 10 : 8;
 
   const isAllowedFb = (fb, currentClues, relaxed) => {
@@ -816,6 +819,10 @@ function selectCluesForPool({
   }
 
   if (!hasUniqueSolution(pruned, 4, allowRepeats, pool)) {
+    return null;
+  }
+  // Ensure Rule Lock and Twin Lock actually depend on their stated specialty rule to resolve uniquely
+  if (calibrated && !relaxedMode && isRuleSpecialty && hasUniqueSolution(pruned, 4, allowRepeats)) {
     return null;
   }
 
@@ -1016,13 +1023,35 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
   if (specialtyId === 'liar' || specialtyId === 'ultimate') {
     const mode = specialtyId === 'ultimate' ? 'ultimate' : 'classic';
     const rule = { id: specialtyId, kind: 'none', param: null, summary: schedule.shortRule };
-    const samples = targetStars >= 4 ? 2 : 1;
+    const filterUlt3Hits = calibrated && specialtyId === 'ultimate' && targetStars >= 4;
+    const samples = filterUlt3Hits ? 4 : targetStars >= 4 ? 2 : 1;
     let chosen = null;
+    let chosenThreeHits = Infinity;
     for (let s = 0; s < samples; s++) {
       const p = generatePuzzle(4, 'nightmare', mode, { rng });
       p.difficulty = `daily-${targetStars}`;
       p.dailyRule = rule;
-      if (!chosen || (targetStars >= 4 && p.clues.filter((c) => c.placed === 0).length > chosen.clues.filter((c) => c.placed === 0).length)) {
+      if (filterUlt3Hits) {
+        const honestThreeHits = p.clues.filter(
+          (c) => !c.isLiar && (c.total ?? c.placed + c.wrongPos) >= 3
+        ).length;
+        const pZeros = p.clues.filter((c) => c.placed === 0).length;
+        const cZeros = chosen ? chosen.clues.filter((c) => c.placed === 0).length : -1;
+        if (
+          !chosen ||
+          honestThreeHits < chosenThreeHits ||
+          (honestThreeHits === chosenThreeHits && pZeros > cZeros)
+        ) {
+          chosen = p;
+          chosenThreeHits = honestThreeHits;
+        }
+        if (chosenThreeHits === 0) break;
+      } else if (
+        !chosen ||
+        (targetStars >= 4 &&
+          p.clues.filter((c) => c.placed === 0).length >
+            chosen.clues.filter((c) => c.placed === 0).length)
+      ) {
         chosen = p;
       }
     }
@@ -1067,7 +1096,7 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
   let bestAnalysis = null;
   let bestGap = Infinity;
   const maxAttempts =
-    calibrated && specialtyId === 'blackout'
+    calibrated && (specialtyId === 'blackout' || specialtyId === 'checksum' || specialtyId === 'twin')
       ? 16
       : checkBlindfoldProfile
         ? targetStars >= 4

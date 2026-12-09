@@ -27,7 +27,7 @@ import {
   parseDateKeyUtcMs,
   WILDCARD_IDS,
 } from '../src/daily.js';
-import { analyzeClassicHardBoard, evaluateGuess, getRedactedIndices } from '../src/puzzle.js';
+import { analyzeClassicHardBoard, evaluateGuess, getRedactedIndices, hasUniqueSolution } from '../src/puzzle.js';
 import { evaluateDailyUnlockStep, recordDailyCompletion } from '../src/state.js';
 import { createDailiesHandler } from '../api/dailies.js';
 
@@ -495,4 +495,43 @@ test('calibrated Blindfold Vaults eliminate 3-right spam on 3*+ and keep D1 < D2
     }
   }
   assert.ok(blindfoldCount >= 10, `expected >= 10 Blindfold Vaults in 365d, got ${blindfoldCount}`);
+});
+
+test('calibrated Rule Lock and Twin Lock require their stated specialty rule and 4-5* Ultimate stays unique', () => {
+  const stats = {
+    checksum: { total: 0, needed: 0 },
+    twin: { total: 0, needed: 0 },
+  };
+  let ultimateCount = 0;
+
+  for (let d = 0; d < 365; d++) {
+    const dateKey = addDays(DAILY_STAR_CALIBRATION_START, d);
+    const id = getScheduleForDate(dateKey).id;
+    if (id !== 'checksum' && id !== 'twin' && id !== 'ultimate') continue;
+
+    const daily = generateDailyPuzzle(dateKey);
+    const { puzzle, rule } = daily;
+    assert.ok(matchesVaultRule(puzzle.secret, rule));
+    assert.deepEqual(findDailySolutions(puzzle), [puzzle.secret]);
+
+    if (id === 'checksum' || id === 'twin') {
+      stats[id].total++;
+      if (!hasUniqueSolution(puzzle.clues, 4, puzzle.allowRepeats)) {
+        stats[id].needed++;
+      }
+    } else {
+      ultimateCount++;
+    }
+  }
+
+  assert.ok(stats.checksum.total >= 10 && stats.twin.total >= 10);
+  assert.ok(ultimateCount >= 40);
+  assert.ok(
+    stats.checksum.needed / stats.checksum.total >= 0.9,
+    `expected >= 90% Rule Lock vaults to require rule, got ${stats.checksum.needed}/${stats.checksum.total}`
+  );
+  assert.ok(
+    stats.twin.needed / stats.twin.total >= 0.9,
+    `expected >= 90% Twin Lock vaults to require rule, got ${stats.twin.needed}/${stats.twin.total}`
+  );
 });
