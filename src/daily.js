@@ -350,6 +350,22 @@ export function matchesVaultRule(code, rule) {
     }
     return true;
   }
+  if (rule.kind === 'splitbalance') {
+    return code[0] + code[1] === code[2] + code[3];
+  }
+  if (rule.kind === 'div11') {
+    return (code[0] * 1000 + code[1] * 100 + code[2] * 10 + code[3]) % 11 === 0;
+  }
+  if (rule.kind === 'div6') {
+    return (code[0] * 1000 + code[1] * 100 + code[2] * 10 + code[3]) % 6 === 0;
+  }
+  if (rule.kind === 'span') {
+    return (
+      Math.max(code[0], code[1], code[2], code[3]) -
+        Math.min(code[0], code[1], code[2], code[3]) ===
+      rule.param
+    );
+  }
   if (rule.kind === 'twin') {
     return new Set(code).size === 3;
   }
@@ -401,8 +417,8 @@ function countTotalRedactions(clues) {
   return n;
 }
 
-function pickChecksumRule(rng) {
-  const kindRoll = Math.floor(rng() * 4);
+function pickChecksumRule(rng, calibrated = false) {
+  const kindRoll = Math.floor(rng() * (calibrated ? 8 : 4));
   if (kindRoll === 0) {
     const targetSum = 15 + Math.floor(rng() * 8); // 15..22
     return {
@@ -429,11 +445,44 @@ function pickChecksumRule(rng) {
       summary: `Rule: First + last digit = ${sum} · Unique digits`,
     };
   }
+  if (kindRoll === 3) {
+    return {
+      id: 'checksum',
+      kind: 'noconsec',
+      param: null,
+      summary: 'Rule: No adjacent consecutive digits · Unique digits',
+    };
+  }
+  if (kindRoll === 4) {
+    return {
+      id: 'checksum',
+      kind: 'splitbalance',
+      param: null,
+      summary: 'Rule: First two digits sum = last two digits sum · Unique digits',
+    };
+  }
+  if (kindRoll === 5) {
+    return {
+      id: 'checksum',
+      kind: 'div11',
+      param: null,
+      summary: 'Rule: 4-digit code is divisible by 11 · Unique digits',
+    };
+  }
+  if (kindRoll === 6) {
+    return {
+      id: 'checksum',
+      kind: 'div6',
+      param: null,
+      summary: 'Rule: 4-digit code is divisible by 6 · Unique digits',
+    };
+  }
+  const span = 5 + Math.floor(rng() * 3); // 5..7
   return {
     id: 'checksum',
-    kind: 'noconsec',
-    param: null,
-    summary: 'Rule: No adjacent consecutive digits · Unique digits',
+    kind: 'span',
+    param: span,
+    summary: `Rule: Largest − smallest digit = ${span} · Unique digits`,
   };
 }
 
@@ -646,6 +695,9 @@ function selectCluesForPool({
     if (fb.placed === 4) return false;
     if (fb.placed + fb.wrongPos === 4 && fb.wrongPos > 0 && !isBlindfold) return false;
     if (isZeroLock && fb.placed !== 0) return false;
+    if (calibrated && !relaxedMode && specialtyId === 'checksum' && targetStars >= 4 && fb.placed !== 0) {
+      return false;
+    }
     if (!relaxed && targetStars >= 2 && fb.placed === 0 && fb.wrongPos === 0 && !isZeroLock) {
       return false;
     }
@@ -822,15 +874,20 @@ function selectCluesForPool({
     return null;
   }
   // Ensure Rule Lock and Twin Lock actually depend on their stated specialty rule to resolve uniquely
-  if (calibrated && !relaxedMode && isRuleSpecialty && hasUniqueSolution(pruned, 4, allowRepeats)) {
-    return null;
+  if (calibrated && !relaxedMode && isRuleSpecialty) {
+    if (specialtyId === 'checksum' && targetStars >= 4) {
+      const minUnconstrained = pool.length <= 1200 ? 6 : 3;
+      const unconstrained = findSolutions(pruned, 4, { allowRepeats }).length;
+      if (unconstrained < minUnconstrained) return null;
+    } else if (hasUniqueSolution(pruned, 4, allowRepeats)) {
+      return null;
+    }
   }
 
   // Grade for classic non-liar distinct pools (ignoring redaction when calibrated so stars reflect true deduction depth)
   const hasAnyRedacted = countTotalRedactions(pruned) > 0;
   const hasAnyAmb = pruned.some((c) => c.ambiguous);
-  const canClassicGrade =
-    !allowRepeats && !rule?.kind?.match(/twin|ascending|sum|parity|bookends|noconsec/) && !hasAnyAmb;
+  const canClassicGrade = !allowRepeats && (!rule?.kind || rule.kind === 'none') && !hasAnyAmb;
   const grade =
     canClassicGrade && (calibrated || !hasAnyRedacted)
       ? gradePuzzle(pruned, 4)
@@ -1064,7 +1121,7 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
   let rule;
   let pool;
   if (specialtyId === 'checksum') {
-    rule = pickChecksumRule(rng);
+    rule = pickChecksumRule(rng, calibrated);
     pool = getRulePool(rule, false);
   } else if (specialtyId === 'twin') {
     rule = { id: 'twin', kind: 'twin', param: null, summary: schedule.shortRule };
@@ -1099,15 +1156,17 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
   let bestAnalysis = null;
   let bestGap = Infinity;
   const maxAttempts =
-    calibrated && (specialtyId === 'blackout' || specialtyId === 'checksum' || specialtyId === 'twin')
-      ? 16
-      : checkBlindfoldProfile
-        ? targetStars >= 4
-          ? 16
-          : 10
-        : calibrated && targetStars >= 4
-          ? 12
-          : 6;
+    calibrated && specialtyId === 'checksum' && targetStars >= 4
+      ? 20
+      : calibrated && (specialtyId === 'blackout' || specialtyId === 'checksum' || specialtyId === 'twin')
+        ? 16
+        : checkBlindfoldProfile
+          ? targetStars >= 4
+            ? 16
+            : 10
+          : calibrated && targetStars >= 4
+            ? 12
+            : 6;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let secret = pool[Math.floor(rng() * pool.length)];
@@ -1166,6 +1225,14 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
         Math.abs(desiredQ - qCount) * 4 +
         (candidate.clues.length > 7 ? 4 : 0) +
         (hasSecretRedaction(candidate) ? 0 : 4);
+    } else if (calibrated && specialtyId === 'checksum' && targetStars >= 4) {
+      const unconstrained = findSolutions(candidate.clues, 4, { allowRepeats: false }).length;
+      const nonZeroPlaced = candidate.clues.filter((c) => c.placed > 0).length;
+      const targetUnconstrained = pool.length <= 1200 ? 10 : 5;
+      gap =
+        nonZeroPlaced * 20 +
+        Math.max(0, targetUnconstrained - unconstrained) * 2 +
+        Math.max(0, candidate.clues.length - 4) * 3;
     } else if (!allowRepeats && specialtyId === 'classic') {
       const tier = candidate.grade?.tier ?? 1;
       const hyp = candidate.grade?.hypotheses ?? 0;

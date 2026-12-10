@@ -27,7 +27,7 @@ import {
   parseDateKeyUtcMs,
   WILDCARD_IDS,
 } from '../src/daily.js';
-import { analyzeClassicHardBoard, evaluateGuess, getRedactedIndices, hasUniqueSolution } from '../src/puzzle.js';
+import { analyzeClassicHardBoard, evaluateGuess, findSolutions, getRedactedIndices, hasUniqueSolution } from '../src/puzzle.js';
 import { evaluateDailyUnlockStep, recordDailyCompletion } from '../src/state.js';
 import { createDailiesHandler } from '../api/dailies.js';
 
@@ -518,8 +518,20 @@ test('calibrated Blindfold Vaults eliminate 3-right spam on 3*+ and keep D1 < D2
 });
 
 test('calibrated Rule Lock and Twin Lock require their stated specialty rule and 4-5* Ultimate stays unique', () => {
+  assert.equal(matchesVaultRule([1, 4, 2, 3], { kind: 'splitbalance' }), true);
+  assert.equal(matchesVaultRule([1, 4, 2, 5], { kind: 'splitbalance' }), false);
+  assert.equal(matchesVaultRule([0, 4, 6, 2], { kind: 'div11' }), true);
+  assert.equal(matchesVaultRule([0, 4, 6, 2], { kind: 'div6' }), true);
+  assert.equal(matchesVaultRule([1, 2, 3, 5], { kind: 'div6' }), false);
+  assert.equal(matchesVaultRule([2, 5, 7, 3], { kind: 'span', param: 5 }), true);
+  assert.equal(matchesVaultRule([2, 5, 8, 3], { kind: 'span', param: 5 }), false);
+
+  // Preserve current deterministic dates (e.g., Thu 2026-12-10 Liar Vault -> 0398)
+  const dec10 = generateDailyPuzzle('2026-12-10');
+  assert.deepEqual(dec10.puzzle.secret, [0, 3, 9, 8]);
+
   const stats = {
-    checksum: { total: 0, needed: 0 },
+    checksum: { total: 0, needed: 0, highTotal: 0, highZeroPlaced: 0, highStrongLeverage: 0 },
     twin: { total: 0, needed: 0 },
   };
   let ultimateCount = 0;
@@ -530,14 +542,30 @@ test('calibrated Rule Lock and Twin Lock require their stated specialty rule and
     if (id !== 'checksum' && id !== 'twin' && id !== 'ultimate') continue;
 
     const daily = generateDailyPuzzle(dateKey);
-    const { puzzle, rule } = daily;
+    const { puzzle, rule, stars } = daily;
     assert.ok(matchesVaultRule(puzzle.secret, rule));
     assert.deepEqual(findDailySolutions(puzzle), [puzzle.secret]);
 
-    if (id === 'checksum' || id === 'twin') {
-      stats[id].total++;
+    if (id === 'checksum') {
+      stats.checksum.total++;
+      const unconstrained = findSolutions(puzzle.clues, 4, { allowRepeats: false }).length;
+      if (unconstrained > 1) {
+        stats.checksum.needed++;
+      }
+      if (stars >= 4) {
+        stats.checksum.highTotal++;
+        if (puzzle.clues.every((c) => c.placed === 0)) {
+          stats.checksum.highZeroPlaced++;
+        }
+        const minExpected = ['parity', 'noconsec'].includes(rule.kind) ? 3 : 6;
+        if (unconstrained >= minExpected) {
+          stats.checksum.highStrongLeverage++;
+        }
+      }
+    } else if (id === 'twin') {
+      stats.twin.total++;
       if (!hasUniqueSolution(puzzle.clues, 4, puzzle.allowRepeats)) {
-        stats[id].needed++;
+        stats.twin.needed++;
       }
     } else {
       ultimateCount++;
@@ -547,9 +575,21 @@ test('calibrated Rule Lock and Twin Lock require their stated specialty rule and
   assert.ok(stats.checksum.total >= 10 && stats.twin.total >= 10);
   assert.ok(ultimateCount >= 40);
   assert.ok(
-    stats.checksum.needed / stats.checksum.total >= 0.9,
-    `expected >= 90% Rule Lock vaults to require rule, got ${stats.checksum.needed}/${stats.checksum.total}`
+    stats.checksum.needed / stats.checksum.total >= 0.95,
+    `expected >= 95% Rule Lock vaults to require rule, got ${stats.checksum.needed}/${stats.checksum.total}`
   );
+  if (stats.checksum.highTotal > 0) {
+    assert.equal(
+      stats.checksum.highZeroPlaced,
+      stats.checksum.highTotal,
+      `expected all 4-5* Rule Lock vaults to have 0 placed clues`
+    );
+    assert.equal(
+      stats.checksum.highStrongLeverage,
+      stats.checksum.highTotal,
+      `expected all 4-5* Rule Lock vaults to enforce strong rule leverage`
+    );
+  }
   assert.ok(
     stats.twin.needed / stats.twin.total >= 0.9,
     `expected >= 90% Twin Lock vaults to require rule, got ${stats.twin.needed}/${stats.twin.total}`
