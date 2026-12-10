@@ -48,12 +48,135 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Nightmare / Ultimate accent shift without distorting neutral surfaces */
-.vault-card[data-stakes="nightmare"] {
-  --accent: #d9383a;
-  --accent-hover: #b8292b;
+/* Per-specialty Daily Vault enamel identity tokens */
+[data-specialty="classic"] {
+  --specialty-color: #2457d6;
+  --accent: #2457d6;
+  --accent-hover: #1c47b3;
   --accent-ink: #ffffff;
-  --latch-color: #d9383a;
+  --latch-color: #e59b1e;
+  --rule-bg: #faf7f2;
+  --rule-tag-bg: #efe9dc;
+  --rule-tag-ink: #1e1d1b;
+}
+
+[data-specialty="repeats"] {
+  --specialty-color: #0f766e;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-ink: #ffffff;
+  --latch-color: #0f766e;
+  --rule-bg: #e4f4f2;
+  --rule-tag-bg: #0f766e;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="redacted"] {
+  --specialty-color: #4338ca;
+  --accent: #4338ca;
+  --accent-hover: #3730a3;
+  --accent-ink: #ffffff;
+  --latch-color: #4338ca;
+  --rule-bg: #ecebff;
+  --rule-tag-bg: #4338ca;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="liar"] {
+  --specialty-color: #c2410c;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --accent-ink: #ffffff;
+  --latch-color: #c2410c;
+  --rule-bg: #fdece4;
+  --rule-tag-bg: #c2410c;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="checksum"] {
+  --specialty-color: #b45309;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-ink: #ffffff;
+  --latch-color: #d98a12;
+  --rule-bg: #fdf3dc;
+  --rule-tag-bg: #b45309;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="zerolock"] {
+  --specialty-color: #0369a1;
+  --accent: #0369a1;
+  --accent-hover: #075985;
+  --accent-ink: #ffffff;
+  --latch-color: #0369a1;
+  --rule-bg: #e6f3fa;
+  --rule-tag-bg: #0369a1;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="twin"] {
+  --specialty-color: #86198f;
+  --accent: #86198f;
+  --accent-hover: #701a75;
+  --accent-ink: #ffffff;
+  --latch-color: #86198f;
+  --rule-bg: #f6e9fa;
+  --rule-tag-bg: #86198f;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="blackout"] {
+  --specialty-color: #1e1d1b;
+  --accent: #1e1d1b;
+  --accent-hover: #383530;
+  --accent-ink: #ffffff;
+  --latch-color: #2c2a27;
+  --rule-bg: #eae6de;
+  --rule-tag-bg: #1e1d1b;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="blindfold"] {
+  --specialty-color: #6d28d9;
+  --accent: #6d28d9;
+  --accent-hover: #5b21b6;
+  --accent-ink: #ffffff;
+  --latch-color: #6d28d9;
+  --rule-bg: #efeafd;
+  --rule-tag-bg: #6d28d9;
+  --rule-tag-ink: #ffffff;
+}
+
+[data-specialty="ultimate"] {
+  --specialty-color: #b91c1c;
+  --accent: #b91c1c;
+  --accent-hover: #991b1b;
+  --accent-ink: #ffffff;
+  --latch-color: #b91c1c;
+  --rule-bg: #fde2e2;
+  --rule-tag-bg: #b91c1c;
+  --rule-tag-ink: #ffffff;
+}
+
+/* Boss Crimson stakes (Sunday Ultimate + Freeplay Nightmare/Ultimate) */
+body[data-stakes="nightmare"] {
+  --bg-page: #faf4f3;
+  --latch-color: #b91c1c;
+  box-shadow: inset 0 4px 0 #b91c1c;
+}
+
+body[data-stakes="nightmare"] .view-option.is-active {
+  border-color: #b91c1c;
+  box-shadow: 0 2px 0 #b91c1c;
+  color: #991b1b;
+}
+
+.vault-card[data-stakes="nightmare"] {
+  --accent: #b91c1c;
+  --accent-hover: #991b1b;
+  --accent-ink: #ffffff;
+  --latch-color: #b91c1c;
 }
 
 html,
@@ -208,8 +331,13 @@ body.is-modal-open {
 }
 
 .vault-card[data-stakes="nightmare"] {
-  border-color: var(--negative);
-  box-shadow: 0 3px 0 var(--negative);
+  border-color: #b91c1c;
+  box-shadow: 0 3px 0 #b91c1c;
+}
+
+.vault-card[data-stakes="nightmare"] .daily-header {
+  background: #f9ebeb;
+  border-bottom-color: #b91c1c;
 }
 
 /* Daily Header & Archive Drawer */
@@ -298,9 +426,9 @@ body.is-modal-open {
   gap: 8px 14px;
   flex-wrap: wrap;
   padding: 11px 20px;
-  background: #fcf5e3;
+  background: var(--rule-bg, #fcf5e3);
   border-bottom: 1.5px solid var(--ink-outline);
-  box-shadow: inset 4px 0 0 var(--latch-color);
+  box-shadow: inset 4px 0 0 var(--specialty-color, var(--latch-color));
 }
 
 .daily-specialty-strip[data-emphasis="classic"] {
@@ -310,8 +438,9 @@ body.is-modal-open {
 }
 
 .vault-card[data-stakes="nightmare"] .daily-specialty-strip {
-  background: var(--negative-surface);
-  box-shadow: inset 4px 0 0 var(--negative);
+  background: #fde2e2;
+  border-bottom-color: #b91c1c;
+  box-shadow: inset 4px 0 0 #b91c1c;
 }
 
 .daily-specialty-main {
@@ -333,18 +462,19 @@ body.is-modal-open {
   padding: 4px 8px;
   border-radius: 6px;
   border: 1.5px solid var(--ink-outline);
-  background: var(--latch-color);
-  color: #1e1d1b;
+  background: var(--rule-tag-bg, var(--latch-color));
+  color: var(--rule-tag-ink, #1e1d1b);
   box-shadow: 0 1.5px 0 var(--ink-shadow);
 }
 
 .daily-specialty-strip[data-emphasis="classic"] .daily-rule-tag {
   background: var(--bg-raised);
+  color: var(--text-primary);
   box-shadow: none;
 }
 
 .vault-card[data-stakes="nightmare"] .daily-rule-tag {
-  background: var(--negative);
+  background: #b91c1c;
   color: #ffffff;
   border-color: var(--ink-outline);
 }
@@ -514,7 +644,20 @@ body.is-modal-open {
 }
 
 .archive-item-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   font-weight: 500;
+}
+
+.archive-specialty-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--specialty-color, var(--accent));
+  border: 1.5px solid var(--ink-outline);
+  flex-shrink: 0;
 }
 
 .archive-item-status {
@@ -643,6 +786,15 @@ body.is-modal-open {
 .padlock.is-locked-out .padlock-body {
   border-color: var(--negative);
   box-shadow: 0 4px 0 var(--negative);
+}
+
+.vault-card[data-stakes="nightmare"] .padlock:not(.is-unlocked):not(.is-locked-out) .padlock-body {
+  border-color: #b91c1c;
+  box-shadow: 0 4px 0 #b91c1c;
+}
+
+.vault-card[data-stakes="nightmare"] .padlock:not(.is-unlocked) .capsule-latch-dot {
+  background: #b91c1c;
 }
 
 /* Dials */

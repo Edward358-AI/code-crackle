@@ -1206,11 +1206,18 @@ function renderArchiveList() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'archive-item';
+    btn.dataset.specialty = sched.id;
     btn.classList.toggle('is-selected', dateKey === state.dailyDateKey);
 
     const title = document.createElement('span');
     title.className = 'archive-item-title';
-    title.textContent = `#${num} · ${sched.day}${isToday ? ' (Today)' : ` · ${dateKey.slice(5)}`}`;
+    const dot = document.createElement('span');
+    dot.className = 'archive-specialty-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    title.append(
+      dot,
+      document.createTextNode(`#${num} · ${sched.day}${isToday ? ' (Today)' : ` · ${dateKey.slice(5)}`}`)
+    );
 
     const status = document.createElement('span');
     status.className = 'archive-item-status';
@@ -1388,6 +1395,12 @@ function renderControls() {
     : isOneShotMode(effectiveDiff, activeMode);
 
   vaultCardEl.dataset.stakes = isNightmareStakes ? 'nightmare' : 'standard';
+  document.body.dataset.stakes = isNightmareStakes ? 'nightmare' : 'standard';
+  if (isDaily && state.dailyData?.schedule?.id) {
+    vaultCardEl.dataset.specialty = state.dailyData.schedule.id;
+  } else {
+    delete vaultCardEl.dataset.specialty;
+  }
   vaultMainEl.classList.toggle('is-four-digit', state.size === 4);
   updateShackleGeometry(state.size);
 
