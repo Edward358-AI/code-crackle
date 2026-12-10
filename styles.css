@@ -54,10 +54,10 @@
   --accent: #2457d6;
   --accent-hover: #1c47b3;
   --accent-ink: #ffffff;
-  --latch-color: #e59b1e;
-  --rule-bg: #faf7f2;
-  --rule-tag-bg: #efe9dc;
-  --rule-tag-ink: #1e1d1b;
+  --latch-color: #2457d6;
+  --rule-bg: #e8effd;
+  --rule-tag-bg: #2457d6;
+  --rule-tag-ink: #ffffff;
 }
 
 [data-specialty="repeats"] {
@@ -431,12 +431,6 @@ body.is-modal-open {
   box-shadow: inset 4px 0 0 var(--specialty-color, var(--latch-color));
 }
 
-.daily-specialty-strip[data-emphasis="classic"] {
-  background: var(--bg-page);
-  box-shadow: none;
-  border-bottom: 1px solid var(--border-hairline);
-}
-
 .vault-card[data-stakes="nightmare"] .daily-specialty-strip {
   background: #fde2e2;
   border-bottom-color: #b91c1c;
@@ -467,12 +461,6 @@ body.is-modal-open {
   box-shadow: 0 1.5px 0 var(--ink-shadow);
 }
 
-.daily-specialty-strip[data-emphasis="classic"] .daily-rule-tag {
-  background: var(--bg-raised);
-  color: var(--text-primary);
-  box-shadow: none;
-}
-
 .vault-card[data-stakes="nightmare"] .daily-rule-tag {
   background: #b91c1c;
   color: #ffffff;
@@ -484,11 +472,6 @@ body.is-modal-open {
   line-height: 1.35;
   font-weight: 700;
   color: var(--text-primary);
-}
-
-.daily-specialty-strip[data-emphasis="classic"] .daily-specialty-rule {
-  font-weight: 600;
-  color: var(--text-secondary);
 }
 
 .daily-rating-badge {
