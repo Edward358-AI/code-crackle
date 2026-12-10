@@ -1028,7 +1028,10 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
     let chosen = null;
     let chosenThreeHits = Infinity;
     for (let s = 0; s < samples; s++) {
-      const p = generatePuzzle(4, 'nightmare', mode, { rng });
+      const p = generatePuzzle(4, 'nightmare', mode, {
+        rng,
+        allowAmbiguous: specialtyId !== 'liar',
+      });
       p.difficulty = `daily-${targetStars}`;
       p.dailyRule = rule;
       if (filterUlt3Hits) {

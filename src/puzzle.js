@@ -1237,7 +1237,8 @@ function generateNightmarePuzzle(
   needsRedacted,
   allCodes,
   allMasks,
-  rng = Math.random
+  rng = Math.random,
+  allowAmbiguous = true
 ) {
   const falseOptions = [];
   for (let p = 0; p <= 1; p++) {
@@ -1249,13 +1250,15 @@ function generateNightmarePuzzle(
   const wordCount = (allCodes.length + 31) >>> 5;
   const liarBits = new Uint32Array(wordCount);
   const biasRepeats = allowRepeats && (length === 3 || mode === 'repeats');
-  const prefer3dAmbLiar = length === 3 && rng() < 0.25;
+  const totalAmbiguous = allowAmbiguous ? 2 : 0;
+  const prefer3dAmbLiar = totalAmbiguous > 0 && length === 3 && rng() < 0.25;
 
   for (let attempt = 0; attempt < 120; attempt++) {
     const strictHonest = attempt < 10;
     const strictLiar = attempt < 80;
-    const wantAmbiguousLiar = attempt < 60 && (length === 4 ? rng() < 0.3 : prefer3dAmbLiar);
-    const targetHonestAmb = wantAmbiguousLiar ? 1 : 2;
+    const wantAmbiguousLiar =
+      totalAmbiguous > 0 && attempt < 60 && (length === 4 ? rng() < 0.3 : prefer3dAmbLiar);
+    const targetHonestAmb = totalAmbiguous === 0 ? 0 : wantAmbiguousLiar ? 1 : 2;
 
     const secretIdx = pickSecretIndex(allCodes, length, biasRepeats, rng);
     const secret = allCodes[secretIdx].slice();
@@ -1622,7 +1625,17 @@ export function generatePuzzle(length = 3, difficulty = 'medium', mode = 'classi
   const allMasks = allowRepeats ? null : getCodeMasks(length);
 
   if (oneShot) {
-    return generateNightmarePuzzle(length, mode, allowRepeats, needsRedacted, allCodes, allMasks, rng);
+    const allowAmbiguous = options.allowAmbiguous !== false;
+    return generateNightmarePuzzle(
+      length,
+      mode,
+      allowRepeats,
+      needsRedacted,
+      allCodes,
+      allMasks,
+      rng,
+      allowAmbiguous
+    );
   }
 
   const useClassicGrade = !allowRepeats;

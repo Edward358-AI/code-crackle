@@ -87,7 +87,10 @@ test('6-week span hits all 5 anchors and all 5 wildcard specialties with unique 
     );
 
     // Specialty-specific structural invariants
-    if (schedule.id === 'zerolock') {
+    if (schedule.id === 'liar') {
+      assert.equal(puzzle.hasLiar, true);
+      assert.ok(puzzle.clues.every((c) => !c.ambiguous), `liar vault expected 0 ambiguous clues on ${dateKey}`);
+    } else if (schedule.id === 'zerolock') {
       assert.ok(puzzle.clues.every((c) => c.placed === 0));
     } else if (schedule.id === 'twin') {
       assert.equal(new Set(puzzle.secret).size, 3);
@@ -346,7 +349,7 @@ test('createDailiesHandler seeds Neon, generates Pacific today with s-maxage TTL
     }
     if (text.startsWith('INSERT INTO daily_vaults')) {
       const [dateKey, rawJson] = values;
-      if (!tableRows.has(dateKey)) {
+      if (text.includes('DO UPDATE') || !tableRows.has(dateKey)) {
         tableRows.set(dateKey, JSON.parse(rawJson));
       }
       return Promise.resolve([]);
@@ -385,6 +388,23 @@ test('createDailiesHandler seeds Neon, generates Pacific today with s-maxage TTL
   const res2 = await handler.GET();
   const body2 = await res2.json();
   assert.deepEqual(body2.vaults['2026-12-10'], dec10);
+
+  // Stale 2026-12-10 Liar Vault with ambiguous clues must self-heal in DB and freeze the pure-Liar replacement
+  tableRows.set('2026-12-10', {
+    ...dec10,
+    puzzle: {
+      ...dec10.puzzle,
+      clues: dec10.puzzle.clues.map((c, idx) => (idx === 0 ? { ...c, ambiguous: true } : c)),
+    },
+  });
+  const resRefresh = await handler.GET();
+  const bodyRefresh = await resRefresh.json();
+  const refreshedDec10 = bodyRefresh.vaults['2026-12-10'];
+  assert.ok(refreshedDec10.puzzle.clues.every((c) => !c.ambiguous));
+  assert.deepEqual(findDailySolutions(refreshedDec10.puzzle), [refreshedDec10.puzzle.secret]);
+  salt = 'third-salt-v3';
+  const bodyAfterRefresh = await (await handler.GET()).json();
+  assert.deepEqual(bodyAfterRefresh.vaults['2026-12-10'], refreshedDec10);
 
   // DB failure must gracefully fall back with Cache-Control: no-store
   const fallbackHandler = createDailiesHandler({

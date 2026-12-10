@@ -52,6 +52,15 @@ function assertValidDaily(daily) {
   }
 }
 
+function isStaleLiarVault(dateKey, entry) {
+  return (
+    dateKey >= '2026-12-10' &&
+    entry?.schedule?.id === 'liar' &&
+    Array.isArray(entry?.puzzle?.clues) &&
+    entry.puzzle.clues.some((c) => c.ambiguous)
+  );
+}
+
 function buildVaultsFromSeed(seedVaults, todayKey, seedSalt) {
   const vaults = {};
   let cursor = DAILY_EPOCH;
@@ -138,9 +147,14 @@ export function createDailiesHandler(deps = {}) {
         `;
 
         vaults = {};
+        const staleKeys = new Set();
         for (const row of initialRows) {
           const parsed = typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
           if (parsed && parsed.puzzle) {
+            if (isStaleLiarVault(row.date_key, parsed)) {
+              staleKeys.add(row.date_key);
+              continue;
+            }
             vaults[row.date_key] = parsed;
           }
         }
@@ -161,11 +175,19 @@ export function createDailiesHandler(deps = {}) {
               assertValidDaily(daily);
             }
             const payloadJson = JSON.stringify(daily);
-            await sql`
-              INSERT INTO daily_vaults (date_key, payload)
-              VALUES (${cursor}, ${payloadJson}::jsonb)
-              ON CONFLICT (date_key) DO NOTHING
-            `;
+            if (staleKeys.has(cursor)) {
+              await sql`
+                INSERT INTO daily_vaults (date_key, payload)
+                VALUES (${cursor}, ${payloadJson}::jsonb)
+                ON CONFLICT (date_key) DO UPDATE SET payload = EXCLUDED.payload
+              `;
+            } else {
+              await sql`
+                INSERT INTO daily_vaults (date_key, payload)
+                VALUES (${cursor}, ${payloadJson}::jsonb)
+                ON CONFLICT (date_key) DO NOTHING
+              `;
+            }
             vaults[cursor] = daily;
             inserted = true;
           }
