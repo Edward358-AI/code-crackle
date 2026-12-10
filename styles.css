@@ -50,14 +50,14 @@
 
 /* Per-specialty Daily Vault enamel identity tokens */
 [data-specialty="classic"] {
-  --specialty-color: #2457d6;
-  --accent: #2457d6;
-  --accent-hover: #1c47b3;
-  --accent-ink: #ffffff;
-  --latch-color: #2457d6;
-  --rule-bg: #e8effd;
-  --rule-tag-bg: #2457d6;
-  --rule-tag-ink: #ffffff;
+  --specialty-color: #e59b1e;
+  --accent: #e59b1e;
+  --accent-hover: #d18a14;
+  --accent-ink: #1e1d1b;
+  --latch-color: #e59b1e;
+  --rule-bg: #fdf6e3;
+  --rule-tag-bg: #e59b1e;
+  --rule-tag-ink: #1e1d1b;
 }
 
 [data-specialty="repeats"] {
@@ -83,24 +83,24 @@
 }
 
 [data-specialty="liar"] {
-  --specialty-color: #c2410c;
-  --accent: #c2410c;
-  --accent-hover: #9a3412;
+  --specialty-color: #d9383a;
+  --accent: #d9383a;
+  --accent-hover: #b8292b;
   --accent-ink: #ffffff;
-  --latch-color: #c2410c;
-  --rule-bg: #fdece4;
-  --rule-tag-bg: #c2410c;
+  --latch-color: #d9383a;
+  --rule-bg: #fde8e8;
+  --rule-tag-bg: #d9383a;
   --rule-tag-ink: #ffffff;
 }
 
 [data-specialty="checksum"] {
-  --specialty-color: #b45309;
-  --accent: #b45309;
-  --accent-hover: #92400e;
+  --specialty-color: #a15614;
+  --accent: #a15614;
+  --accent-hover: #85450e;
   --accent-ink: #ffffff;
-  --latch-color: #d98a12;
-  --rule-bg: #fdf3dc;
-  --rule-tag-bg: #b45309;
+  --latch-color: #a15614;
+  --rule-bg: #f9ede2;
+  --rule-tag-bg: #a15614;
   --rule-tag-ink: #ffffff;
 }
 
