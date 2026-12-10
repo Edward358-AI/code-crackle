@@ -531,7 +531,7 @@ test('calibrated Rule Lock and Twin Lock require their stated specialty rule and
   assert.deepEqual(dec10.puzzle.secret, [0, 3, 9, 8]);
 
   const stats = {
-    checksum: { total: 0, needed: 0, highTotal: 0, highZeroPlaced: 0, highStrongLeverage: 0 },
+    checksum: { total: 0, needed: 0, highTotal: 0, highZeroPlaced: 0, highStrongLeverage: 0, highSweetSpot: 0 },
     twin: { total: 0, needed: 0 },
   };
   let ultimateCount = 0;
@@ -548,7 +548,9 @@ test('calibrated Rule Lock and Twin Lock require their stated specialty rule and
 
     if (id === 'checksum') {
       stats.checksum.total++;
-      const unconstrained = findSolutions(puzzle.clues, 4, { allowRepeats: false }).length;
+      const unconstrainedSols = findSolutions(puzzle.clues, 4, { allowRepeats: false });
+      const unconstrained = unconstrainedSols.length;
+      const digitSets = new Set(unconstrainedSols.map((c) => [...c].sort().join(''))).size;
       if (unconstrained > 1) {
         stats.checksum.needed++;
       }
@@ -560,6 +562,9 @@ test('calibrated Rule Lock and Twin Lock require their stated specialty rule and
         const minExpected = ['parity', 'noconsec'].includes(rule.kind) ? 3 : 6;
         if (unconstrained >= minExpected) {
           stats.checksum.highStrongLeverage++;
+        }
+        if (puzzle.clues.length >= 4 && unconstrained <= 30 && digitSets <= 4) {
+          stats.checksum.highSweetSpot++;
         }
       }
     } else if (id === 'twin') {
@@ -588,6 +593,11 @@ test('calibrated Rule Lock and Twin Lock require their stated specialty rule and
       stats.checksum.highStrongLeverage,
       stats.checksum.highTotal,
       `expected all 4-5* Rule Lock vaults to enforce strong rule leverage`
+    );
+    assert.equal(
+      stats.checksum.highSweetSpot,
+      stats.checksum.highTotal,
+      `expected all 4-5* Rule Lock vaults to have >=4 clues, <=30 unconstrained, <=4 digit sets`
     );
   }
   assert.ok(

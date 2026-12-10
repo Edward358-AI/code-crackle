@@ -687,7 +687,9 @@ function selectCluesForPool({
           : 4
         : 3
       : calibrated && isRuleSpecialty
-        ? 3
+        ? specialtyId === 'checksum' && targetStars >= 4
+          ? 4
+          : 3
         : 4;
   const maxBeforePrune = relaxedMode ? 10 : 8;
 
@@ -755,6 +757,10 @@ function selectCluesForPool({
     const minRemAfterStep =
       calibrated && isBlindfold && targetStars >= 4 && clues.length < 3
         ? Math.max(4, Math.floor(remaining.length * 0.35))
+        : calibrated && specialtyId === 'checksum' && targetStars >= 4 && clues.length < 3
+          ? clues.length === 0 ? Math.max(12, Math.floor(remaining.length * 0.25))
+          : clues.length === 1 ? Math.max(4, Math.floor(remaining.length * 0.20))
+          : Math.max(2, Math.floor(remaining.length * 0.15))
         : clues.length === 0 ? Math.min(24, Math.floor(remaining.length * 0.12))
         : clues.length === 1 ? Math.min(6, Math.floor(remaining.length * 0.08))
         : clues.length === 2 ? Math.min(2, Math.floor(remaining.length * 0.05))
@@ -876,9 +882,17 @@ function selectCluesForPool({
   // Ensure Rule Lock and Twin Lock actually depend on their stated specialty rule to resolve uniquely
   if (calibrated && !relaxedMode && isRuleSpecialty) {
     if (specialtyId === 'checksum' && targetStars >= 4) {
+      if (pruned.length < 4) return null;
+      const unconstrainedSols = findSolutions(pruned, 4, { allowRepeats });
       const minUnconstrained = pool.length <= 1200 ? 6 : 3;
-      const unconstrained = findSolutions(pruned, 4, { allowRepeats }).length;
-      if (unconstrained < minUnconstrained) return null;
+      const digitSets = new Set(unconstrainedSols.map((c) => [...c].sort().join(''))).size;
+      if (
+        unconstrainedSols.length < minUnconstrained ||
+        unconstrainedSols.length > 30 ||
+        digitSets > 4
+      ) {
+        return null;
+      }
     } else if (hasUniqueSolution(pruned, 4, allowRepeats)) {
       return null;
     }
@@ -1157,7 +1171,7 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
   let bestGap = Infinity;
   const maxAttempts =
     calibrated && specialtyId === 'checksum' && targetStars >= 4
-      ? 20
+      ? 24
       : calibrated && (specialtyId === 'blackout' || specialtyId === 'checksum' || specialtyId === 'twin')
         ? 16
         : checkBlindfoldProfile
@@ -1226,13 +1240,19 @@ function buildCustomDailyPuzzle({ schedule, targetStars, rng, calibrated = false
         (candidate.clues.length > 7 ? 4 : 0) +
         (hasSecretRedaction(candidate) ? 0 : 4);
     } else if (calibrated && specialtyId === 'checksum' && targetStars >= 4) {
-      const unconstrained = findSolutions(candidate.clues, 4, { allowRepeats: false }).length;
+      const unconstrainedSols = findSolutions(candidate.clues, 4, { allowRepeats: false });
+      const unconstrained = unconstrainedSols.length;
+      const digitSets = new Set(unconstrainedSols.map((c) => [...c].sort().join(''))).size;
       const nonZeroPlaced = candidate.clues.filter((c) => c.placed > 0).length;
-      const targetUnconstrained = pool.length <= 1200 ? 10 : 5;
+      const idealMin = pool.length <= 1200 ? 8 : 4;
+      const idealMax = pool.length <= 1200 ? 20 : 14;
       gap =
         nonZeroPlaced * 20 +
-        Math.max(0, targetUnconstrained - unconstrained) * 2 +
-        Math.max(0, candidate.clues.length - 4) * 3;
+        Math.max(0, 4 - candidate.clues.length) * 15 +
+        Math.max(0, candidate.clues.length - 5) * 4 +
+        Math.max(0, digitSets - 3) * 6 +
+        Math.max(0, idealMin - unconstrained) * 2 +
+        Math.max(0, unconstrained - idealMax);
     } else if (!allowRepeats && specialtyId === 'classic') {
       const tier = candidate.grade?.tier ?? 1;
       const hyp = candidate.grade?.hypotheses ?? 0;
