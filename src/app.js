@@ -1384,7 +1384,7 @@ function renderControls() {
     ? state.dailyData?.schedule.mode ?? 'classic'
     : state.mode;
   const isNightmareStakes = isDaily
-    ? Boolean(state.puzzle?.hasLiar)
+    ? state.dailyData?.schedule?.id === 'ultimate'
     : isOneShotMode(effectiveDiff, activeMode);
 
   vaultCardEl.dataset.stakes = isNightmareStakes ? 'nightmare' : 'standard';
