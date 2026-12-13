@@ -2,8 +2,8 @@
   "version": 2,
   "timeZone": "America/Los_Angeles",
   "epoch": "2026-12-06",
-  "latestDateKey": "2026-12-12",
-  "updatedAt": "2026-12-12T23:00:40.482Z",
+  "latestDateKey": "2026-12-13",
+  "updatedAt": "2026-12-13T22:45:01.048Z",
   "vaults": {
     "2026-12-06": {
       "dateKey": "2026-12-06",
@@ -1360,6 +1360,248 @@
             9,
             1,
             7
+          ],
+          "placed": 3,
+          "wrongPos": 0,
+          "total": 3,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 3,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 3
+        }
+      ]
+    },
+    "2026-12-13": {
+      "dateKey": "2026-12-13",
+      "vaultNumber": 8,
+      "seedVersion": 2,
+      "schedule": {
+        "day": "Sun",
+        "id": "ultimate",
+        "title": "Sunday Ultimate",
+        "shortRule": "Repeats · Redacted \"?\" · Ambiguous · 1 liar",
+        "isWildcard": false,
+        "mode": "ultimate",
+        "allowRepeats": true,
+        "hasLiar": true
+      },
+      "rule": {
+        "id": "ultimate",
+        "kind": "none",
+        "param": null,
+        "summary": "Repeats · Redacted \"?\" · Ambiguous · 1 liar"
+      },
+      "stars": 3,
+      "targetStars": 3,
+      "complexityScore": 79,
+      "puzzle": {
+        "length": 4,
+        "mode": "ultimate",
+        "difficulty": "daily-3",
+        "allowRepeats": true,
+        "hasLiar": true,
+        "oneShot": true,
+        "secret": [
+          1,
+          1,
+          5,
+          9
+        ],
+        "liarIndex": 6,
+        "grade": {
+          "tier": 3,
+          "directRounds": 0,
+          "hypotheses": 0
+        },
+        "clues": [
+          {
+            "digits": [
+              5,
+              0,
+              9,
+              3
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": true,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              3,
+              1,
+              1,
+              8
+            ],
+            "placed": 1,
+            "wrongPos": 1,
+            "total": 2,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 1
+          },
+          {
+            "digits": [
+              5,
+              6,
+              4,
+              5
+            ],
+            "placed": 0,
+            "wrongPos": 1,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 1
+          },
+          {
+            "digits": [
+              5,
+              7,
+              2,
+              1
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": true,
+            "redactedIndex": 3,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              0,
+              9,
+              2,
+              1
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              2,
+              8,
+              5,
+              0
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              3,
+              6,
+              0,
+              5
+            ],
+            "placed": 1,
+            "wrongPos": 2,
+            "total": 3,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": true,
+            "truePlaced": 0,
+            "trueWrongPos": 1
+          }
+        ],
+        "dailyRule": {
+          "id": "ultimate",
+          "kind": "none",
+          "param": null,
+          "summary": "Repeats · Redacted \"?\" · Ambiguous · 1 liar"
+        }
+      },
+      "bonusClues": [
+        {
+          "digits": [
+            5,
+            1,
+            6,
+            7
+          ],
+          "placed": 1,
+          "wrongPos": 1,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 1,
+          "trueWrongPos": 1,
+          "isBonus": true,
+          "bonusIndex": 0
+        },
+        {
+          "digits": [
+            0,
+            3,
+            8,
+            4
+          ],
+          "placed": 0,
+          "wrongPos": 0,
+          "total": 0,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 0,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 1
+        },
+        {
+          "digits": [
+            2,
+            1,
+            5,
+            7
+          ],
+          "placed": 2,
+          "wrongPos": 0,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 2,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 2
+        },
+        {
+          "digits": [
+            1,
+            2,
+            5,
+            9
           ],
           "placed": 3,
           "wrongPos": 0,
