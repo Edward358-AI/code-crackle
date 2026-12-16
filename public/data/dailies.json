@@ -2,8 +2,8 @@
   "version": 2,
   "timeZone": "America/Los_Angeles",
   "epoch": "2026-12-06",
-  "latestDateKey": "2026-12-14",
-  "updatedAt": "2026-12-15T03:28:35.768Z",
+  "latestDateKey": "2026-12-15",
+  "updatedAt": "2026-12-16T02:54:08.308Z",
   "vaults": {
     "2026-12-06": {
       "dateKey": "2026-12-06",
@@ -1799,6 +1799,186 @@
             2,
             6,
             1
+          ],
+          "placed": 3,
+          "wrongPos": 0,
+          "total": 3,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 3,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 3
+        }
+      ]
+    },
+    "2026-12-15": {
+      "dateKey": "2026-12-15",
+      "vaultNumber": 10,
+      "seedVersion": 2,
+      "schedule": {
+        "day": "Tue",
+        "id": "repeats",
+        "title": "Repeats Vault",
+        "shortRule": "Digits may repeat · Standard clues",
+        "isWildcard": false,
+        "mode": "repeats",
+        "allowRepeats": true,
+        "hasLiar": false
+      },
+      "rule": {
+        "id": "repeats",
+        "kind": "none",
+        "param": null,
+        "summary": "Digits may repeat · Standard clues"
+      },
+      "stars": 2,
+      "targetStars": 2,
+      "complexityScore": 42,
+      "puzzle": {
+        "length": 4,
+        "mode": "repeats",
+        "difficulty": "daily-2",
+        "allowRepeats": true,
+        "hasLiar": false,
+        "liarIndex": -1,
+        "secret": [
+          7,
+          8,
+          3,
+          7
+        ],
+        "clues": [
+          {
+            "digits": [
+              7,
+              8,
+              5,
+              7
+            ],
+            "placed": 3,
+            "wrongPos": 0,
+            "total": 3,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 3,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              6,
+              5,
+              3,
+              3
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              2,
+              5,
+              1,
+              7
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          }
+        ],
+        "grade": {
+          "tier": 2,
+          "directRounds": 0,
+          "hypotheses": 0
+        },
+        "dailyRule": {
+          "id": "repeats",
+          "kind": "none",
+          "param": null,
+          "summary": "Digits may repeat · Standard clues"
+        }
+      },
+      "bonusClues": [
+        {
+          "digits": [
+            0,
+            1,
+            7,
+            7
+          ],
+          "placed": 1,
+          "wrongPos": 1,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 1,
+          "trueWrongPos": 1,
+          "isBonus": true,
+          "bonusIndex": 0
+        },
+        {
+          "digits": [
+            6,
+            2,
+            9,
+            5
+          ],
+          "placed": 0,
+          "wrongPos": 0,
+          "total": 0,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 0,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 1
+        },
+        {
+          "digits": [
+            7,
+            5,
+            3,
+            9
+          ],
+          "placed": 2,
+          "wrongPos": 0,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 2,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 2
+        },
+        {
+          "digits": [
+            7,
+            8,
+            9,
+            7
           ],
           "placed": 3,
           "wrongPos": 0,
