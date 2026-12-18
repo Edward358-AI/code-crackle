@@ -2,8 +2,8 @@
   "version": 2,
   "timeZone": "America/Los_Angeles",
   "epoch": "2026-12-06",
-  "latestDateKey": "2026-12-17",
-  "updatedAt": "2026-12-17T14:09:43.261Z",
+  "latestDateKey": "2026-12-18",
+  "updatedAt": "2026-12-18T13:44:48.849Z",
   "vaults": {
     "2026-12-06": {
       "dateKey": "2026-12-06",
@@ -2386,6 +2386,220 @@
             2,
             7,
             9
+          ],
+          "placed": 3,
+          "wrongPos": 0,
+          "total": 3,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 3,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 3
+        }
+      ]
+    },
+    "2026-12-18": {
+      "dateKey": "2026-12-18",
+      "vaultNumber": 13,
+      "seedVersion": 2,
+      "schedule": {
+        "day": "Fri",
+        "id": "blindfold",
+        "title": "Blindfold Vault",
+        "shortRule": "All clues show \"X right\" only · Strictly ascending (D1 < D2 < D3 < D4)",
+        "isWildcard": true,
+        "mode": "classic",
+        "allowRepeats": false,
+        "hasLiar": false
+      },
+      "rule": {
+        "id": "blindfold",
+        "kind": "ascending",
+        "param": null,
+        "summary": "All clues show \"X right\" only · Strictly ascending (D1 < D2 < D3 < D4)"
+      },
+      "stars": 5,
+      "targetStars": 5,
+      "complexityScore": 85,
+      "puzzle": {
+        "length": 4,
+        "mode": "classic",
+        "difficulty": "daily-5",
+        "allowRepeats": false,
+        "hasLiar": false,
+        "liarIndex": -1,
+        "secret": [
+          3,
+          6,
+          7,
+          9
+        ],
+        "clues": [
+          {
+            "digits": [
+              1,
+              8,
+              5,
+              9
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": true,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              8,
+              6,
+              0,
+              2
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": true,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              5,
+              6,
+              1,
+              4
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": true,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              5,
+              7,
+              3,
+              1
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": true,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              3,
+              2,
+              8,
+              0
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": true,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          }
+        ],
+        "grade": {
+          "tier": 3,
+          "directRounds": 0,
+          "hypotheses": 0
+        },
+        "dailyRule": {
+          "id": "blindfold",
+          "kind": "ascending",
+          "param": null,
+          "summary": "All clues show \"X right\" only · Strictly ascending (D1 < D2 < D3 < D4)"
+        }
+      },
+      "bonusClues": [
+        {
+          "digits": [
+            8,
+            6,
+            0,
+            7
+          ],
+          "placed": 1,
+          "wrongPos": 1,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 1,
+          "trueWrongPos": 1,
+          "isBonus": true,
+          "bonusIndex": 0
+        },
+        {
+          "digits": [
+            8,
+            1,
+            0,
+            4
+          ],
+          "placed": 0,
+          "wrongPos": 0,
+          "total": 0,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 0,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 1
+        },
+        {
+          "digits": [
+            3,
+            2,
+            7,
+            1
+          ],
+          "placed": 2,
+          "wrongPos": 0,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 2,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 2
+        },
+        {
+          "digits": [
+            3,
+            6,
+            7,
+            1
           ],
           "placed": 3,
           "wrongPos": 0,
