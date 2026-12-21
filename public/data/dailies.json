@@ -2,8 +2,8 @@
   "version": 2,
   "timeZone": "America/Los_Angeles",
   "epoch": "2026-12-06",
-  "latestDateKey": "2026-12-20",
-  "updatedAt": "2026-12-20T13:10:22.529Z",
+  "latestDateKey": "2026-12-21",
+  "updatedAt": "2026-12-21T16:47:44.464Z",
   "vaults": {
     "2026-12-06": {
       "dateKey": "2026-12-06",
@@ -3022,6 +3022,186 @@
             9,
             2,
             0
+          ],
+          "placed": 3,
+          "wrongPos": 0,
+          "total": 3,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 3,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 3
+        }
+      ]
+    },
+    "2026-12-21": {
+      "dateKey": "2026-12-21",
+      "vaultNumber": 16,
+      "seedVersion": 2,
+      "schedule": {
+        "day": "Mon",
+        "id": "classic",
+        "title": "Classic Vault",
+        "shortRule": "Unique digits · Standard clues",
+        "isWildcard": false,
+        "mode": "classic",
+        "allowRepeats": false,
+        "hasLiar": false
+      },
+      "rule": {
+        "id": "classic",
+        "kind": "none",
+        "param": null,
+        "summary": "Unique digits · Standard clues"
+      },
+      "stars": 2,
+      "targetStars": 2,
+      "complexityScore": 59,
+      "puzzle": {
+        "length": 4,
+        "mode": "classic",
+        "difficulty": "daily-2",
+        "allowRepeats": false,
+        "hasLiar": false,
+        "liarIndex": -1,
+        "secret": [
+          8,
+          6,
+          4,
+          7
+        ],
+        "clues": [
+          {
+            "digits": [
+              8,
+              6,
+              9,
+              5
+            ],
+            "placed": 2,
+            "wrongPos": 0,
+            "total": 2,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 2,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              7,
+              1,
+              4,
+              8
+            ],
+            "placed": 1,
+            "wrongPos": 2,
+            "total": 3,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              6,
+              1,
+              3,
+              0
+            ],
+            "placed": 0,
+            "wrongPos": 1,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 1
+          }
+        ],
+        "grade": {
+          "tier": 2,
+          "directRounds": 4,
+          "hypotheses": 10
+        },
+        "dailyRule": {
+          "id": "classic",
+          "kind": "none",
+          "param": null,
+          "summary": "Unique digits · Standard clues"
+        }
+      },
+      "bonusClues": [
+        {
+          "digits": [
+            8,
+            4,
+            3,
+            2
+          ],
+          "placed": 1,
+          "wrongPos": 1,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 1,
+          "trueWrongPos": 1,
+          "isBonus": true,
+          "bonusIndex": 0
+        },
+        {
+          "digits": [
+            5,
+            2,
+            1,
+            3
+          ],
+          "placed": 0,
+          "wrongPos": 0,
+          "total": 0,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 0,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 1
+        },
+        {
+          "digits": [
+            8,
+            2,
+            1,
+            7
+          ],
+          "placed": 2,
+          "wrongPos": 0,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 2,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 2
+        },
+        {
+          "digits": [
+            8,
+            6,
+            4,
+            1
           ],
           "placed": 3,
           "wrongPos": 0,
