@@ -2,8 +2,8 @@
   "version": 2,
   "timeZone": "America/Los_Angeles",
   "epoch": "2026-12-06",
-  "latestDateKey": "2026-12-24",
-  "updatedAt": "2026-12-24T14:46:21.582Z",
+  "latestDateKey": "2026-12-25",
+  "updatedAt": "2026-12-25T14:39:21.893Z",
   "vaults": {
     "2026-12-06": {
       "dateKey": "2026-12-06",
@@ -3772,6 +3772,203 @@
             7,
             3,
             4
+          ],
+          "placed": 3,
+          "wrongPos": 0,
+          "total": 3,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 3,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 3
+        }
+      ]
+    },
+    "2026-12-25": {
+      "dateKey": "2026-12-25",
+      "vaultNumber": 20,
+      "seedVersion": 2,
+      "schedule": {
+        "day": "Fri",
+        "id": "zerolock",
+        "title": "Zero-Lock Vault",
+        "shortRule": "Every starting clue has 0 placed · Unique digits",
+        "isWildcard": true,
+        "mode": "classic",
+        "allowRepeats": false,
+        "hasLiar": false
+      },
+      "rule": {
+        "id": "zerolock",
+        "kind": "none",
+        "param": null,
+        "summary": "Every starting clue has 0 placed · Unique digits"
+      },
+      "stars": 1,
+      "targetStars": 1,
+      "complexityScore": 44,
+      "puzzle": {
+        "length": 4,
+        "mode": "classic",
+        "difficulty": "daily-1",
+        "allowRepeats": false,
+        "hasLiar": false,
+        "liarIndex": -1,
+        "secret": [
+          0,
+          7,
+          2,
+          3
+        ],
+        "clues": [
+          {
+            "digits": [
+              8,
+              6,
+              4,
+              9
+            ],
+            "placed": 0,
+            "wrongPos": 0,
+            "total": 0,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              3,
+              4,
+              7,
+              2
+            ],
+            "placed": 0,
+            "wrongPos": 3,
+            "total": 3,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 3
+          },
+          {
+            "digits": [
+              7,
+              0,
+              9,
+              8
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              2,
+              1,
+              6,
+              7
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          }
+        ],
+        "grade": {
+          "tier": 1,
+          "directRounds": 2,
+          "hypotheses": 0
+        },
+        "dailyRule": {
+          "id": "zerolock",
+          "kind": "none",
+          "param": null,
+          "summary": "Every starting clue has 0 placed · Unique digits"
+        }
+      },
+      "bonusClues": [
+        {
+          "digits": [
+            4,
+            7,
+            3,
+            9
+          ],
+          "placed": 1,
+          "wrongPos": 1,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 1,
+          "trueWrongPos": 1,
+          "isBonus": true,
+          "bonusIndex": 0
+        },
+        {
+          "digits": [
+            6,
+            5,
+            9,
+            1
+          ],
+          "placed": 0,
+          "wrongPos": 0,
+          "total": 0,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 0,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 1
+        },
+        {
+          "digits": [
+            6,
+            7,
+            4,
+            3
+          ],
+          "placed": 2,
+          "wrongPos": 0,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 2,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 2
+        },
+        {
+          "digits": [
+            1,
+            7,
+            2,
+            3
           ],
           "placed": 3,
           "wrongPos": 0,
