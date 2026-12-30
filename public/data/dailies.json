@@ -2,8 +2,8 @@
   "version": 2,
   "timeZone": "America/Los_Angeles",
   "epoch": "2026-12-06",
-  "latestDateKey": "2026-12-29",
-  "updatedAt": "2026-12-29T15:43:16.542Z",
+  "latestDateKey": "2026-12-30",
+  "updatedAt": "2026-12-30T14:58:34.220Z",
   "vaults": {
     "2026-12-06": {
       "dateKey": "2026-12-06",
@@ -4786,6 +4786,203 @@
             1,
             8,
             3
+          ],
+          "placed": 3,
+          "wrongPos": 0,
+          "total": 3,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 3,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 3
+        }
+      ]
+    },
+    "2026-12-30": {
+      "dateKey": "2026-12-30",
+      "vaultNumber": 25,
+      "seedVersion": 2,
+      "schedule": {
+        "day": "Wed",
+        "id": "redacted",
+        "title": "Redacted Vault",
+        "shortRule": "Unique digits · Redacted \"?\" tiles",
+        "isWildcard": false,
+        "mode": "redacted",
+        "allowRepeats": false,
+        "hasLiar": false
+      },
+      "rule": {
+        "id": "redacted",
+        "kind": "none",
+        "param": null,
+        "summary": "Unique digits · Redacted \"?\" tiles"
+      },
+      "stars": 3,
+      "targetStars": 3,
+      "complexityScore": 58,
+      "puzzle": {
+        "length": 4,
+        "mode": "redacted",
+        "difficulty": "daily-3",
+        "allowRepeats": false,
+        "hasLiar": false,
+        "liarIndex": -1,
+        "secret": [
+          1,
+          2,
+          9,
+          8
+        ],
+        "clues": [
+          {
+            "digits": [
+              2,
+              9,
+              0,
+              8
+            ],
+            "placed": 1,
+            "wrongPos": 2,
+            "total": 3,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              4,
+              6,
+              9,
+              5
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              4,
+              2,
+              7,
+              3
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": 0,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          },
+          {
+            "digits": [
+              4,
+              5,
+              8,
+              2
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "redactedIndices": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          }
+        ],
+        "grade": {
+          "tier": 2,
+          "directRounds": 2,
+          "hypotheses": 6
+        },
+        "dailyRule": {
+          "id": "redacted",
+          "kind": "none",
+          "param": null,
+          "summary": "Unique digits · Redacted \"?\" tiles"
+        }
+      },
+      "bonusClues": [
+        {
+          "digits": [
+            8,
+            5,
+            9,
+            3
+          ],
+          "placed": 1,
+          "wrongPos": 1,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 1,
+          "trueWrongPos": 1,
+          "isBonus": true,
+          "bonusIndex": 0
+        },
+        {
+          "digits": [
+            6,
+            7,
+            0,
+            5
+          ],
+          "placed": 0,
+          "wrongPos": 0,
+          "total": 0,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 0,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 1
+        },
+        {
+          "digits": [
+            5,
+            2,
+            7,
+            8
+          ],
+          "placed": 2,
+          "wrongPos": 0,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 2,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 2
+        },
+        {
+          "digits": [
+            1,
+            6,
+            9,
+            8
           ],
           "placed": 3,
           "wrongPos": 0,
