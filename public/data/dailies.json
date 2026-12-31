@@ -2,8 +2,8 @@
   "version": 2,
   "timeZone": "America/Los_Angeles",
   "epoch": "2026-12-06",
-  "latestDateKey": "2026-12-30",
-  "updatedAt": "2026-12-30T14:58:34.220Z",
+  "latestDateKey": "2026-12-31",
+  "updatedAt": "2026-12-31T15:13:06.026Z",
   "vaults": {
     "2026-12-06": {
       "dateKey": "2026-12-06",
@@ -4983,6 +4983,216 @@
             6,
             9,
             8
+          ],
+          "placed": 3,
+          "wrongPos": 0,
+          "total": 3,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 3,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 3
+        }
+      ]
+    },
+    "2026-12-31": {
+      "dateKey": "2026-12-31",
+      "vaultNumber": 26,
+      "seedVersion": 2,
+      "schedule": {
+        "day": "Thu",
+        "id": "liar",
+        "title": "Liar Vault",
+        "shortRule": "Unique digits · 1 clue is lying",
+        "isWildcard": false,
+        "mode": "classic",
+        "allowRepeats": false,
+        "hasLiar": true
+      },
+      "rule": {
+        "id": "liar",
+        "kind": "none",
+        "param": null,
+        "summary": "Unique digits · 1 clue is lying"
+      },
+      "stars": 3,
+      "targetStars": 3,
+      "complexityScore": 70,
+      "puzzle": {
+        "length": 4,
+        "mode": "classic",
+        "difficulty": "daily-3",
+        "allowRepeats": false,
+        "hasLiar": true,
+        "oneShot": true,
+        "secret": [
+          5,
+          8,
+          2,
+          7
+        ],
+        "liarIndex": 0,
+        "grade": {
+          "tier": 3,
+          "directRounds": 0,
+          "hypotheses": 0
+        },
+        "clues": [
+          {
+            "digits": [
+              3,
+              7,
+              8,
+              0
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": true,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              1,
+              0,
+              8,
+              2
+            ],
+            "placed": 0,
+            "wrongPos": 2,
+            "total": 2,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 2
+          },
+          {
+            "digits": [
+              2,
+              9,
+              7,
+              8
+            ],
+            "placed": 0,
+            "wrongPos": 3,
+            "total": 3,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 3
+          },
+          {
+            "digits": [
+              2,
+              7,
+              5,
+              3
+            ],
+            "placed": 0,
+            "wrongPos": 3,
+            "total": 3,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 0,
+            "trueWrongPos": 3
+          },
+          {
+            "digits": [
+              5,
+              4,
+              0,
+              9
+            ],
+            "placed": 1,
+            "wrongPos": 0,
+            "total": 1,
+            "ambiguous": false,
+            "redactedIndex": null,
+            "isLiar": false,
+            "truePlaced": 1,
+            "trueWrongPos": 0
+          }
+        ],
+        "dailyRule": {
+          "id": "liar",
+          "kind": "none",
+          "param": null,
+          "summary": "Unique digits · 1 clue is lying"
+        }
+      },
+      "bonusClues": [
+        {
+          "digits": [
+            5,
+            7,
+            1,
+            9
+          ],
+          "placed": 1,
+          "wrongPos": 1,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 1,
+          "trueWrongPos": 1,
+          "isBonus": true,
+          "bonusIndex": 0
+        },
+        {
+          "digits": [
+            6,
+            3,
+            1,
+            4
+          ],
+          "placed": 0,
+          "wrongPos": 0,
+          "total": 0,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 0,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 1
+        },
+        {
+          "digits": [
+            5,
+            1,
+            9,
+            7
+          ],
+          "placed": 2,
+          "wrongPos": 0,
+          "total": 2,
+          "ambiguous": false,
+          "redactedIndex": null,
+          "redactedIndices": null,
+          "isLiar": false,
+          "truePlaced": 2,
+          "trueWrongPos": 0,
+          "isBonus": true,
+          "bonusIndex": 2
+        },
+        {
+          "digits": [
+            5,
+            9,
+            2,
+            7
           ],
           "placed": 3,
           "wrongPos": 0,
